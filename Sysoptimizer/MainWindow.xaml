@@ -938,7 +938,7 @@
 
                             <Border Padding="14,10" Margin="0,0,0,16" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CaseLabel}" Tag="Alerts — a notification in the tray, and an entry in this list" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                    <TextBlock Style="{StaticResource CaseLabel}" Tag="Alerts — a notification in the corner of the screen, and an entry in Events" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" />
                                     <WrapPanel>
                                         <WrapPanel.Resources>
                                             <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">

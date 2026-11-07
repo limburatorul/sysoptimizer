@@ -9,7 +9,7 @@ namespace Sysoptimizer;
 
 /// <summary>
 /// The Events page (everything the history recorded happening: launches, sleep, starts, alerts) and the
-/// alerts themselves — rules checked on every 1-second tick that notify from the tray and log an event.
+/// alerts themselves — rules checked on every 1-second tick that post a notice (Notice.cs) and log an event.
 /// </summary>
 public partial class MainWindow
 {
