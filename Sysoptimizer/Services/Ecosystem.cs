@@ -12,7 +12,7 @@ namespace Sysoptimizer.Services;
 /// card in apps\, and what it offers the others in data\. Sysoptimizer writes its card, and for Shelf the
 /// games' sessions from the recorded history (data\sysoptimizer.games.json) and the controllers' batteries
 /// (data\sysoptimizer.controllers.json); it reads the other apps' cards
-/// for About → Works with. Anything read from here may be missing or broken — that's just "not there".
+/// for Settings → About → Works with. Anything read from here may be missing or broken — that's just "not there".
 /// Kept free of WPF, so the self-test can run it.
 /// </summary>
 public static class Ecosystem

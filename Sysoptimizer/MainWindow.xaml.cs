@@ -189,7 +189,7 @@ public partial class MainWindow : Window
 
     private static readonly (string Id, string Name)[] PaidApps = { ("shelf", "Shelf"), ("stash", "Stash"), ("frostpane", "Frostpane"), ("reel", "Reel"), ("planner", "Planner"), ("reminder", "Reminder") };
 
-    /// <summary>Re-read each time About opens: an app installed meanwhile shows up, one removed goes. Quiet on purpose — hint text, the names the only links.</summary>
+    /// <summary>Re-read each time Settings opens: an app installed meanwhile shows up, one removed goes. Quiet on purpose — hint text, the names the only links.</summary>
     private void RefreshWorksWith()
     {
         const string utm = "utm_source=sysoptimizer&utm_medium=app&utm_campaign=works-with";

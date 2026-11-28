@@ -1656,18 +1656,10 @@ public partial class MainWindow
         HistoryMetricMore.Content = $"{shown?.Content ?? "More"} ▾";
     }
 
-    /// <summary>The rarer History actions: how long the history is kept, Export, Report.</summary>
+    /// <summary>The rarer History actions: Export, Report. How long the history is kept is a setting, on the gear tab.</summary>
     private void HistoryActions_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        var keep = new MenuItem { Header = "Keep the history for", IsEnabled = _source == null, ToolTip = "About 2.2 MB per day, packed; days past the limit are removed at midnight. This PC's own setting." };
-        foreach (var option in RetentionCombo.Items.OfType<ComboBoxItem>())
-        {
-            var item = new MenuItem { Header = ((string)option.Content).Replace("Keep ", ""), IsChecked = option.IsSelected };
-            item.Click += (_, _) => RetentionCombo.SelectedItem = option;
-            keep.Items.Add(item);
-        }
-        menu.Items.Add(keep);
         var export = new MenuItem { Header = "Export…", ToolTip = "Save what the chart shows as CSV files (Excel opens them)" };
         export.Click += ExportHistory_Click;
         menu.Items.Add(export);

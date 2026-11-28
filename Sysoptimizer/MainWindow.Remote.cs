@@ -755,7 +755,7 @@ public partial class MainWindow
             var found = await RemoteDiscovery.Find(port, TimeSpan.FromSeconds(2));
             RemoteFoundList.ItemsSource = found.Select(f => new OptionItem { Name = f.Name, Description = f.Address, Tag = port }).ToList();
             RemoteAddStatus.Text = found.Count == 0
-                ? "None answered. Sharing must be on there (About → Share this PC), and the network set to Private on both PCs."
+                ? "None answered. Sharing must be on there (Settings → Remote monitoring), and the network set to Private on both PCs."
                 : "Pick one, then type its key or password.";
         }
         catch (SocketException ex) { RemoteAddStatus.Text = $"Couldn't search the network — {ex.Message}"; }
@@ -779,7 +779,7 @@ public partial class MainWindow
         var secret = RemoteCrypto.ParseKey(secretText);
         if (secret == null && secretText.Length < RemoteCrypto.MinPasswordLength)
         {
-            RemoteAddStatus.Text = $"That's neither an access key nor a password (at least {RemoteCrypto.MinPasswordLength} characters) — copy the key from the About tab on the other PC, or type its password.";
+            RemoteAddStatus.Text = $"That's neither an access key nor a password (at least {RemoteCrypto.MinPasswordLength} characters) — copy the key from Settings → Remote monitoring on the other PC, or type its password.";
             return;
         }
 
@@ -799,7 +799,7 @@ public partial class MainWindow
                 key.SetValue(name, _remotes[^1].Saved);
             RemoteAddKeyBox.Clear();
             RemoteFoundList.ItemsSource = null;
-            RemoteAddStatus.Text = $"Added {name}. Pick it under Showing, in the bar at the bottom, or on its card in Resources.";
+            RemoteAddStatus.Text = $"Added {name}. Pick it under Showing, in the bar at the bottom, or on its card in Overview.";
             RefreshRemoteLists();
         }
         catch (RemoteHistoryException ex) { RemoteAddStatus.Text = $"{address}: {ex.Message}."; }

@@ -4,6 +4,21 @@
 # WhatsNew\<x.y>.jpg (1920 x 340, made from the studio's banner template, the month it came out); the others
 # show their month's picture, WhatsNew\m<MM>.jpg, which must exist for every month listed.
 
+## 1.23 | 2026-11-28 | Settings, tidied into three pages
+The gear tab used to be one narrow column, two screens long. Now it is three pages, picked with the pills at the top like Activity and Tools.
+**Alerts & history**
+- **One rule per row**, with the limits lined up in a column and the rules grouped by what they watch: heat and memory, disks, apps, batteries.
+- The three rules that explained themselves only in a tooltip now say it in small print underneath.
+- **Keep the history for** lives here now, out of the ⋯ menu on History. The menu keeps Export and Report.
+**Remote monitoring**
+- Sharing this PC and the phone page on the left, the PCs you watch on the right, with no scrolling between them.
+- The access key has a row of its own, and a key you paste now fits its box.
+**About**
+- The version, updates, What's new and the links have a quiet page of their own, with **Works with** beside them.
+**Smaller things**
+- Tab now reaches a password box before its button, and a watched PC's Alerts before its Remove.
+- Messages that pointed to "the About tab" name the page you need: Settings → Remote monitoring.
+
 ## 1.22 | 2026-11-01 | Five new themes, from Sparta to Windows XP
 Five new looks, for a bit of nostalgia. Pick one from the list at the bottom of the window, which previews each as you hover it.
 **From the games**

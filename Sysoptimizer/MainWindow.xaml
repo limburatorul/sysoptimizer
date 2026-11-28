@@ -366,7 +366,7 @@
                     <DockPanel Margin="16">
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                             <Button DockPanel.Dock="Right" Content="⋯" Padding="12,4" VerticalAlignment="Center" Click="HistoryActions_Click"
-                                    ToolTip="How long to keep the history, export it, or make a report" AutomationProperties.Name="More history actions" />
+                                    ToolTip="Export the history, or make a report" AutomationProperties.Name="More history actions" />
                             <StackPanel Orientation="Horizontal">
                                 <!-- The range pills stay as the source of truth, out of sight; the list mirrors them -->
                                 <StackPanel x:Name="HistoryRangePills" Visibility="Collapsed">
@@ -454,13 +454,6 @@
                                         <ComboBoxItem Content="7 days" Tag="168" />
                                         <ComboBoxItem Content="30 days" Tag="720" />
                                         <ComboBoxItem Content="Everything" Tag="0" />
-                                    </ComboBox>
-                                    <ComboBox x:Name="RetentionCombo" DockPanel.Dock="Right" Width="190" Visibility="Collapsed" VerticalAlignment="Center" SelectionChanged="Retention_Changed" AutomationProperties.Name="Keep history for"
-                                              ToolTip="How long the history is kept. About 2.2 MB per day, packed; days past the limit are removed at midnight.">
-                                        <ComboBoxItem Content="Keep 1 month (~70 MB)" Tag="30" />
-                                        <ComboBoxItem Content="Keep 3 months (~200 MB)" Tag="90" />
-                                        <ComboBoxItem Content="Keep 6 months (~400 MB)" Tag="180" />
-                                        <ComboBoxItem Content="Keep 1 year (~800 MB)" Tag="365" />
                                     </ComboBox>
                                     <Border x:Name="HistoryNavigatorBorder" Margin="8,0" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1" ClipToBounds="True">
                                         <Canvas x:Name="HistoryNavigator" Background="Transparent" Cursor="Hand" ToolTip="Drag to move through the history"
@@ -923,229 +916,391 @@
 
 
 
-                <TabItem x:Name="AboutTab" AutomationProperties.Name="Settings" ToolTip="Settings — alerts, sharing, the phone page, updates">
+                <!-- Settings: one page per subject, picked with the pills like Activity and Tools. Each page lies in two
+                     columns across the window, so nothing is squeezed into a narrow strip or needs two screens of scrolling. -->
+                <TabItem x:Name="AboutTab" AutomationProperties.Name="Settings" ToolTip="Settings — alerts, how long the history is kept, remote monitoring, updates">
                     <TabItem.Header>
                         <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" />
                     </TabItem.Header>
-                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
-                        <StackPanel Margin="16" MaxWidth="640" HorizontalAlignment="Left">
-                            <StackPanel.Resources>
-                                <Style TargetType="Hyperlink"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
-                            </StackPanel.Resources>
-                            <TextBlock Text="Sysoptimizer" FontSize="28" FontWeight="Bold" />
-                            <TextBlock x:Name="AboutVersionText" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,6" />
-                            <TextBlock Text="Watches, records and tidies up your PC — by Protagonist Labs." Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,20" />
-
-                            <Border Padding="14,10" Margin="0,0,0,16" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Style="{StaticResource CaseLabel}" Tag="Alerts — a notification in the corner of the screen, and an entry in Events" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" />
-                                    <WrapPanel>
-                                        <WrapPanel.Resources>
-                                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                                <Setter Property="Width" Value="44" />
-                                                <Setter Property="Padding" Value="4,1" />
-                                                <Setter Property="Margin" Value="4,0" />
-                                                <Setter Property="TextAlignment" Value="Center" />
-                                                <Setter Property="VerticalAlignment" Value="Center" />
-                                            </Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="VerticalAlignment" Value="Center" />
-                                            </Style>
-                                        </WrapPanel.Resources>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertCpuTempCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="CPU above" />
-                                            <TextBox x:Name="AlertCpuTempBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="CPU temperature limit, °C" />
-                                            <TextBlock Text="°C for 30 s" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertGpuTempCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="GPU above" />
-                                            <TextBox x:Name="AlertGpuTempBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="GPU temperature limit, °C" />
-                                            <TextBlock Text="°C for 30 s" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertMemCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="Memory above" />
-                                            <TextBox x:Name="AlertMemBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Memory limit, percent" />
-                                            <TextBlock Text="% for 1 min" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertAppCpuCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="An app above" />
-                                            <TextBox x:Name="AlertAppCpuBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="App CPU limit, percent" />
-                                            <TextBlock Text="% CPU for" />
-                                            <TextBox x:Name="AlertAppMinutesBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="App CPU duration, minutes" />
-                                            <TextBlock Text="min" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertAppMemCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="An app using over" />
-                                            <TextBox x:Name="AlertAppMemBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="App memory limit, GB" />
-                                            <TextBlock Text="GB for 1 min" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertDiskCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="A disk under" />
-                                            <TextBox x:Name="AlertDiskBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Disk free space limit, percent" />
-                                            <TextBlock Text="% free" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4">
-                                            <CheckBox x:Name="AlertBatteryCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="Battery under" />
-                                            <TextBox x:Name="AlertBatteryBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Battery limit, percent" />
-                                            <TextBlock Text="% unplugged" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,24,4"
-                                                    ToolTip="A wireless mouse, keyboard, headset or controller (read every 5 minutes). Devices that give only a level warn at Low.">
-                                            <CheckBox x:Name="AlertDeviceBatteryCheck" VerticalAlignment="Center" Click="AlertSetting_Changed" Content="A wireless device under" />
-                                            <TextBox x:Name="AlertDeviceBatteryBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Wireless device battery limit, percent" />
-                                            <TextBlock Text="%" />
-                                        </StackPanel>
-                                        <CheckBox x:Name="AlertUnsignedCheck" Margin="0,6,24,4" Click="AlertSetting_Changed" Content="An unsigned app starts" />
-                                        <CheckBox x:Name="AlertDriveCheck" Margin="0,6,24,4" Click="AlertSetting_Changed" Content="A drive is failing or wearing out"
-                                                  ToolTip="Windows or the drive itself reports a problem, an SSD has 10% of its life left or less, or a drive runs past its own warning temperature" />
-                                        <CheckBox x:Name="AlertCoolingCheck" Margin="0,6,24,4" Click="AlertSetting_Changed" Content="Cooling got worse"
-                                                  ToolTip="Once a day: if the CPU or GPU runs 7 °C or more hotter than a month ago at the same light load — dust, or a slowing fan" />
-                                    </WrapPanel>
-                                </StackPanel>
-                            </Border>
-                            <Border Padding="18,6" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                <StackPanel>
-                                    <StackPanel.Resources>
-                                        <Style TargetType="Border"><Setter Property="BorderBrush" Value="{DynamicResource Border}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="Padding" Value="0,10" /></Style>
-                                    </StackPanel.Resources>
-                                    <Border>
-                                        <StackPanel>
-                                            <TextBlock FontWeight="SemiBold"><Hyperlink x:Name="CheckUpdatesLink" Click="CheckUpdatesLink_Click">Check for updates</Hyperlink></TextBlock>
-                                            <TextBlock Text="Sysoptimizer also checks on its own and offers new versions as they come out." Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border>
-                                        <StackPanel>
-                                            <TextBlock FontWeight="SemiBold"><Hyperlink Click="WhatsNew_Click">What's new</Hyperlink></TextBlock>
-                                            <TextBlock Text="Every release, month by month — also in the tray menu." Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border>
-                                        <StackPanel>
-                                            <TextBlock FontWeight="SemiBold"><Hyperlink Click="ConnectClaude_Click">Connect to Claude</Hyperlink></TextBlock>
-                                            <TextBlock Text="Lets Claude read your recorded history and answer questions like &quot;what slowed my PC down yesterday?&quot;" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border>
-                                        <StackPanel>
-                                            <TextBlock FontWeight="SemiBold"><Hyperlink NavigateUri="mailto:feedback@protagonistlabs.app?subject=Sysoptimizer%20feedback" RequestNavigate="Link_Navigate">Send feedback</Hyperlink></TextBlock>
-                                            <TextBlock Text="feedback@protagonistlabs.app — bugs, ideas, anything." Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border>
-                                        <StackPanel>
-                                            <TextBlock FontWeight="SemiBold"><Hyperlink NavigateUri="https://protagonistlabs.app/sysoptimizer/?utm_source=sysoptimizer&amp;utm_medium=app&amp;utm_campaign=about" RequestNavigate="Link_Navigate">Website</Hyperlink></TextBlock>
-                                            <TextBlock Text="protagonistlabs.app/sysoptimizer" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border BorderThickness="0">
-                                        <StackPanel>
-                                            <TextBlock FontWeight="SemiBold"><Hyperlink NavigateUri="https://protagonistlabs.app/?utm_source=sysoptimizer&amp;utm_medium=app&amp;utm_campaign=more-apps" RequestNavigate="Link_Navigate">More apps from Protagonist Labs</Hyperlink></TextBlock>
-                                            <TextBlock Text="protagonistlabs.app" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
-                                        </StackPanel>
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-                            <TextBlock Style="{StaticResource CaseLabel}" Tag="Works with" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,24,0,8" />
-                            <StackPanel x:Name="WorksWithList" />
-                            <TextBlock Style="{StaticResource CaseLabel}" Tag="Remote monitoring" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,24,0,8" />
-                            <Border Padding="18,14" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="Share this PC's history" FontWeight="SemiBold" />
-                                    <TextBlock Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"
-                                               Text="Lets another PC running Sysoptimizer watch this one's history, without remote desktop and its overhead. Encrypted, and only for whoever has the access key or password — which also lets that PC act here (install and update apps, end an app, clean up, restart or shut down), so share it only with PCs you trust. The firewall is opened for private networks only." />
-                                    <StackPanel Orientation="Horizontal">
-                                        <CheckBox x:Name="RemoteServerCheck" Content="Allow, on port" VerticalAlignment="Center" Click="RemoteServer_Click" />
-                                        <TextBox x:Name="RemotePortBox" Width="76" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Port" />
-                                    </StackPanel>
-                                    <DockPanel Margin="0,8,0,0">
-                                        <Button DockPanel.Dock="Right" Content="New key" Click="RemoteNewKey_Click" Margin="6,0,0,0" ToolTip="Make a new key: PCs using the old one lose access" />
-                                        <Button DockPanel.Dock="Right" Content="Copy" Click="RemoteCopyKey_Click" Margin="6,0,0,0" />
-                                        <TextBox x:Name="RemoteKeyBox" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center" AutomationProperties.Name="Access key" />
-                                    </DockPanel>
-                                    <DockPanel Margin="0,6,0,0">
-                                        <Button DockPanel.Dock="Right" Content="Use password" Click="RemoteUsePassword_Click" Margin="6,0,0,0"
-                                                ToolTip="The key becomes this password's: PCs then connect with the password instead. At least 12 characters — it allows installs and restarts here." />
-                                        <TextBlock DockPanel.Dock="Left" Text="or a password" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondary}" />
-                                        <PasswordBox x:Name="RemotePasswordBox" VerticalAlignment="Center" AutomationProperties.Name="Password instead of the key" />
-                                    </DockPanel>
-                                    <TextBlock x:Name="RemoteServerStatus" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" />
-                                </StackPanel>
-                            </Border>
-                            <Border Padding="18,14" Margin="0,12,0,0" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="Watch another PC" FontWeight="SemiBold" />
-                                    <TextBlock Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"
-                                               Text="Its name or IP address, port, and access key or password, as set in the About tab on that PC — or find the PCs sharing on this network. Then pick it under Showing, in the bar at the bottom." />
-                                    <WrapPanel>
-                                        <StackPanel Margin="0,0,8,6">
-                                            <TextBlock Style="{StaticResource CaseLabel}" Tag="Address" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
-                                            <TextBox x:Name="RemoteAddressBox" Width="170" AutomationProperties.Name="Address of the PC to watch" />
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,8,6">
-                                            <TextBlock Style="{StaticResource CaseLabel}" Tag="Port" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
-                                            <TextBox x:Name="RemoteAddPortBox" Width="76" Text="7777" AutomationProperties.Name="Port of the PC to watch" />
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,8,6">
-                                            <TextBlock Style="{StaticResource CaseLabel}" Tag="Access key or password" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
-                                            <TextBox x:Name="RemoteAddKeyBox" Width="260" FontFamily="Cascadia Mono, Consolas" AutomationProperties.Name="Access key or password of the PC to watch" />
-                                        </StackPanel>
-                                        <Button x:Name="RemoteAddButton" Content="Add" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Margin="0,0,8,6" Click="RemoteAdd_Click" />
-                                        <Button x:Name="RemoteFindButton" Content="Find on this network" VerticalAlignment="Bottom" Margin="0,0,0,6" Click="RemoteFind_Click"
-                                                ToolTip="Ask the network which PCs share with Sysoptimizer on this port" />
-                                    </WrapPanel>
-                                    <ItemsControl x:Name="RemoteFoundList">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Margin="0,0,8,6" Click="RemoteFound_Click" AutomationProperties.Name="{Binding Name, StringFormat=Use {0}}">
-                                                    <TextBlock><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Description, Mode=OneWay}" /></TextBlock>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock x:Name="RemoteAddStatus" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
-                                    <ItemsControl x:Name="RemotePcList" Margin="0,6,0,0">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <DockPanel Margin="0,4">
-                                                    <Button DockPanel.Dock="Right" Content="Remove" Tag="{Binding Name}" Click="RemoteRemove_Click" AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}" />
-                                                    <CheckBox DockPanel.Dock="Right" Content="Alerts" Tag="{Binding Name}" IsChecked="{Binding IsChecked, Mode=OneTime}" Click="RemoteAlerts_Click" VerticalAlignment="Center" Margin="0,0,14,0"
-                                                              ToolTip="Notify here when this PC runs hot, fills its memory or a disk, runs low on battery, or stops answering — the limits set in Processes → Events"
-                                                              AutomationProperties.Name="{Binding Name, StringFormat=Alerts for {0}}" />
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </Border>
-                            <Border Padding="18,14" Margin="0,12,0,0" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="Phone page" FontWeight="SemiBold" />
-                                    <TextBlock Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"
-                                               Text="The PCs' cards in a phone's browser, on this network: readings only, no actions. Give it its own password — the page is plain HTTP, so the network can see it — never the one for remote monitoring." />
-                                    <StackPanel Orientation="Horizontal">
-                                        <CheckBox x:Name="PhoneCheck" Content="Allow, on port" VerticalAlignment="Center" Click="Phone_Click" />
-                                        <TextBox x:Name="PhonePortBox" Width="76" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Phone page port" />
-                                    </StackPanel>
-                                    <DockPanel Margin="0,8,0,0">
-                                        <Button DockPanel.Dock="Right" Content="Set password" Click="PhonePassword_Click" Margin="6,0,0,0" />
-                                        <TextBlock DockPanel.Dock="Left" Text="Page password" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondary}" />
-                                        <PasswordBox x:Name="PhonePasswordBox" VerticalAlignment="Center" AutomationProperties.Name="Phone page password" />
-                                    </DockPanel>
-                                    <TextBlock x:Name="PhoneStatus" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" />
-                                </StackPanel>
-                            </Border>
+                    <DockPanel>
+                        <DockPanel.Resources>
+                            <Style TargetType="Hyperlink"><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Style>
+                            <Style x:Key="SettingsCard" TargetType="Border">
+                                <Setter Property="Padding" Value="18,14" />
+                                <Setter Property="CornerRadius" Value="{DynamicResource CardRadius}" />
+                                <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                            </Style>
+                            <!-- a card's name -->
+                            <Style x:Key="SettingsTitle" TargetType="TextBlock">
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+                            </Style>
+                            <!-- the small print under a title or beside a setting -->
+                            <Style x:Key="SettingsNote" TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+                                <Setter Property="FontSize" Value="11" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                            </Style>
+                            <!-- a check box's words centred on its box. The shared template sets both to the top, which suits the two-line
+                                 rows of the Tools lists but leaves a one-line label a little high beside a text box. -->
+                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                <Setter Property="ContentTemplate">
+                                    <Setter.Value>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </DockPanel.Resources>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,14,16,0">
+                            <RadioButton Content="Alerts &amp; history" GroupName="SettingsPages" Tag="{Binding ElementName=AlertsPage}" Style="{StaticResource PillToggle}" IsChecked="True" Checked="SubPage_Checked"
+                                         ToolTip="What to warn you about, and how long the history is kept" />
+                            <RadioButton Content="Remote monitoring" GroupName="SettingsPages" Tag="{Binding ElementName=RemotePage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
+                                         ToolTip="Share this PC, watch another one, the phone page" />
+                            <RadioButton Content="About" GroupName="SettingsPages" Tag="{Binding ElementName=AboutPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
+                                         ToolTip="Version, updates, links" />
                         </StackPanel>
-                    </ScrollViewer>
+                        <Grid>
+                            <!-- Alerts and history: one rule per row with its limit in a column of its own, grouped by what it watches -->
+                            <ScrollViewer x:Name="AlertsPage" Style="{StaticResource GlassScrollViewer}">
+                                <!-- Each page is as wide as the window up to 1200 px. On a wider window it keeps to the left instead of
+                                     stretching, so a row's controls stay near its words (the second column takes what is left over). -->
+                                <Grid Margin="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="1000*" MaxWidth="1200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <Border Style="{StaticResource SettingsCard}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SettingsTitle}" Text="Alerts" />
+                                                <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,12" Text="A notification in the corner of the screen, and an entry in Activity → Events." />
+                                                <Grid Grid.IsSharedSizeScope="True">
+                                                    <Grid.Resources>
+                                                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                            <Setter Property="Width" Value="48" />
+                                                            <Setter Property="Padding" Value="4,1" />
+                                                            <Setter Property="Margin" Value="10,0,8,0" />
+                                                            <Setter Property="TextAlignment" Value="Center" />
+                                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                                        </Style>
+                                                        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                                            <Setter Property="HorizontalAlignment" Value="Left" />
+                                                        </Style>
+                                                        <!-- a rule: what it watches | its limit | the unit. The first column is as wide as the longest rule beside it, so the limits line up. -->
+                                                        <Style x:Key="AlertRow" TargetType="Grid">
+                                                            <Setter Property="Margin" Value="0,5" />
+                                                        </Style>
+                                                        <Style x:Key="AlertUnit" TargetType="TextBlock">
+                                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                                        </Style>
+                                                        <!-- a rule's small print, under its words rather than under its box -->
+                                                        <Style x:Key="AlertNote" TargetType="TextBlock" BasedOn="{StaticResource SettingsNote}">
+                                                            <Setter Property="Margin" Value="26,0,0,5" />
+                                                        </Style>
+                                                        <!-- what a group of rules watches, in the theme's casing -->
+                                                        <Style x:Key="AlertGroup" TargetType="TextBlock" BasedOn="{StaticResource CaseLabel}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+                                                            <Setter Property="FontSize" Value="11" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                            <Setter Property="Margin" Value="0,0,0,3" />
+                                                            <Setter Property="AutomationProperties.HeadingLevel" Value="Level3" />
+                                                        </Style>
+                                                    </Grid.Resources>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="32" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <!-- the PC itself: heat and memory, then its disks -->
+                                                    <StackPanel>
+                                                        <TextBlock Style="{StaticResource AlertGroup}" Tag="Heat and memory" />
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertCpuTempCheck" Click="AlertSetting_Changed" Content="CPU above" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertCpuTempBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="CPU temperature limit, °C" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="°C for 30 s" />
+                                                        </Grid>
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertGpuTempCheck" Click="AlertSetting_Changed" Content="GPU above" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertGpuTempBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="GPU temperature limit, °C" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="°C for 30 s" />
+                                                        </Grid>
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertMemCheck" Click="AlertSetting_Changed" Content="Memory above" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertMemBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Memory limit, percent" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="% for 1 min" />
+                                                        </Grid>
+                                                        <!-- a rule's small print is its help text too, so a screen reader says it with the rule -->
+                                                        <CheckBox x:Name="AlertCoolingCheck" Margin="0,5" Click="AlertSetting_Changed" Content="Cooling got worse"
+                                                                  AutomationProperties.HelpText="Once a day: if the CPU or GPU runs 7 °C or more hotter than a month ago at the same light load — dust, or a slowing fan." />
+                                                        <TextBlock Style="{StaticResource AlertNote}" Text="{Binding (AutomationProperties.HelpText), ElementName=AlertCoolingCheck}" />
+                                                        <TextBlock Style="{StaticResource AlertGroup}" Tag="Disks" Margin="0,12,0,3" />
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertDiskCheck" Click="AlertSetting_Changed" Content="A disk under" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertDiskBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Disk free space limit, percent" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="% free" />
+                                                        </Grid>
+                                                        <CheckBox x:Name="AlertDriveCheck" Margin="0,5" Click="AlertSetting_Changed" Content="A drive is failing or wearing out"
+                                                                  AutomationProperties.HelpText="Windows or the drive itself reports a problem, an SSD has 10% of its life left or less, or a drive runs past its own warning temperature." />
+                                                        <TextBlock Style="{StaticResource AlertNote}" Text="{Binding (AutomationProperties.HelpText), ElementName=AlertDriveCheck}" />
+                                                    </StackPanel>
+                                                    <!-- what runs on it, then what runs out: batteries -->
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Style="{StaticResource AlertGroup}" Tag="Apps" />
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertRight" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertAppCpuCheck" Click="AlertSetting_Changed" Content="An app above" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertAppCpuBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="App CPU limit, percent" />
+                                                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                                                <TextBlock Style="{StaticResource AlertUnit}" Text="% CPU for" />
+                                                                <TextBox x:Name="AlertAppMinutesBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="App CPU duration, minutes" />
+                                                                <TextBlock Style="{StaticResource AlertUnit}" Text="min" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertRight" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertAppMemCheck" Click="AlertSetting_Changed" Content="An app using over" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertAppMemBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="App memory limit, GB" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="GB for 1 min" />
+                                                        </Grid>
+                                                        <CheckBox x:Name="AlertUnsignedCheck" Margin="0,5" Click="AlertSetting_Changed" Content="An unsigned app starts" />
+                                                        <TextBlock Style="{StaticResource AlertGroup}" Tag="Batteries" Margin="0,12,0,3" />
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertRight" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertBatteryCheck" Click="AlertSetting_Changed" Content="Battery under" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertBatteryBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Battery limit, percent" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="% unplugged" />
+                                                        </Grid>
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertRight" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertDeviceBatteryCheck" Click="AlertSetting_Changed" Content="A wireless device under"
+                                                                      AutomationProperties.HelpText="A wireless mouse, keyboard, headset or controller (read every 5 minutes). Devices that give only a level warn at Low." />
+                                                            <TextBox Grid.Column="1" x:Name="AlertDeviceBatteryBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Wireless device battery limit, percent" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="%" />
+                                                        </Grid>
+                                                        <TextBlock Style="{StaticResource AlertNote}" Text="{Binding (AutomationProperties.HelpText), ElementName=AlertDeviceBatteryCheck}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource SettingsCard}" Margin="0,16,0,0">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SettingsTitle}" Text="Recorded history" />
+                                                <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,10" Text="About 2.2 MB per day, packed; days past the limit are removed at midnight." />
+                                                <DockPanel>
+                                                    <ComboBox x:Name="RetentionCombo" DockPanel.Dock="Left" Width="220" VerticalAlignment="Center" SelectionChanged="Retention_Changed" AutomationProperties.Name="Keep history for">
+                                                        <ComboBoxItem Content="Keep 1 month (~70 MB)" Tag="30" />
+                                                        <ComboBoxItem Content="Keep 3 months (~200 MB)" Tag="90" />
+                                                        <ComboBoxItem Content="Keep 6 months (~400 MB)" Tag="180" />
+                                                        <ComboBoxItem Content="Keep 1 year (~800 MB)" Tag="365" />
+                                                    </ComboBox>
+                                                    <!-- in sight rather than in a tooltip: the list is switched off while another PC is shown, and a disabled control shows no tooltip -->
+                                                    <TextBlock Style="{StaticResource SettingsNote}" VerticalAlignment="Center" Margin="14,0,0,0"
+                                                               Text="This PC's own setting: it can't be changed while another PC is being shown." />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Style="{StaticResource SettingsNote}" Margin="2,14,0,0"
+                                                   Text="The theme is picked in the bar at the bottom of the window, and the electricity price is set on the Power chart in History." />
+                                    </StackPanel>
+                                </Grid>
+                            </ScrollViewer>
+
+                            <!-- Remote monitoring: what lets others see this PC on the left, the PCs this one watches on the right -->
+                            <ScrollViewer x:Name="RemotePage" Visibility="Collapsed" Style="{StaticResource GlassScrollViewer}">
+                                <Grid Margin="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="1000*" MaxWidth="1200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.IsSharedSizeScope="True">
+                                            <Border Style="{StaticResource SettingsCard}">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SettingsTitle}" Text="Share this PC's history" />
+                                                    <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,10"
+                                                               Text="Lets another PC running Sysoptimizer watch this one's history, without remote desktop and its overhead. Encrypted, and only for whoever has the access key or password — which also lets that PC act here (install and update apps, end an app, clean up, restart or shut down), so share it only with PCs you trust. The firewall is opened for private networks only." />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <CheckBox x:Name="RemoteServerCheck" Content="Allow, on port" VerticalAlignment="Center" Click="RemoteServer_Click" AutomationProperties.Name="Allow sharing this PC's history, on port" />
+                                                        <TextBox x:Name="RemotePortBox" Width="76" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Port for sharing this PC's history" />
+                                                    </StackPanel>
+                                                    <!-- the key on a row of its own: its 43 characters need the card's whole width at the smallest window -->
+                                                    <TextBox x:Name="RemoteKeyBox" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" Margin="0,10,0,0" AutomationProperties.Name="Access key" />
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <Button Content="Copy" Click="RemoteCopyKey_Click" Margin="0,0,6,0" />
+                                                        <Button Content="New key" Click="RemoteNewKey_Click" ToolTip="Make a new key: PCs using the old one lose access" />
+                                                    </StackPanel>
+                                                    <!-- label | box | button, in the order Tab takes them; this column's two password rows share the widths of
+                                                         their label and their button, so the two boxes start and end together -->
+                                                    <Grid Margin="0,6,0,0">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PasswordLabel" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" SharedSizeGroup="PasswordButton" /></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="or a password" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondary}" />
+                                                        <PasswordBox Grid.Column="1" x:Name="RemotePasswordBox" VerticalAlignment="Center" AutomationProperties.Name="Password instead of the key" />
+                                                        <Button Grid.Column="2" Content="Use password" Click="RemoteUsePassword_Click" Margin="6,0,0,0"
+                                                                ToolTip="The key becomes this password's: PCs then connect with the password instead. At least 12 characters — it allows installs and restarts here." />
+                                                    </Grid>
+                                                    <TextBlock x:Name="RemoteServerStatus" Style="{StaticResource SettingsNote}" Margin="0,8,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource SettingsCard}" Margin="0,16,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Style="{StaticResource SettingsTitle}" Text="Phone page" />
+                                                    <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,10"
+                                                               Text="The PCs' cards in a phone's browser, on this network: readings only, no actions. Give it its own password — the page is plain HTTP, so the network can see it — never the one for sharing this PC's history." />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <CheckBox x:Name="PhoneCheck" Content="Allow, on port" VerticalAlignment="Center" Click="Phone_Click" AutomationProperties.Name="Allow the phone page, on port" />
+                                                        <TextBox x:Name="PhonePortBox" Width="76" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Phone page port" />
+                                                    </StackPanel>
+                                                    <Grid Margin="0,10,0,0">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PasswordLabel" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" SharedSizeGroup="PasswordButton" /></Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Page password" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondary}" />
+                                                        <PasswordBox Grid.Column="1" x:Name="PhonePasswordBox" VerticalAlignment="Center" AutomationProperties.Name="Phone page password" />
+                                                        <Button Grid.Column="2" Content="Set password" Click="PhonePassword_Click" Margin="6,0,0,0" />
+                                                    </Grid>
+                                                    <TextBlock x:Name="PhoneStatus" Style="{StaticResource SettingsNote}" Margin="0,8,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                        <Border Grid.Column="2" Style="{StaticResource SettingsCard}" VerticalAlignment="Top">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SettingsTitle}" Text="Watch another PC" />
+                                                <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,10"
+                                                           Text="Its name or IP address, port, and access key or password, as set under Settings → Remote monitoring on that PC — or find the PCs sharing on this network. Then pick it under Showing, in the bar at the bottom." />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="90" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Style="{StaticResource CaseLabel}" Tag="Address" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,0,3" />
+                                                        <TextBox x:Name="RemoteAddressBox" AutomationProperties.Name="Address of the PC to watch" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Style="{StaticResource CaseLabel}" Tag="Port" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,0,3" />
+                                                        <TextBox x:Name="RemoteAddPortBox" Text="7777" AutomationProperties.Name="Port of the PC to watch" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Style="{StaticResource CaseLabel}" Tag="Access key or password" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,10,0,3" />
+                                                <TextBox x:Name="RemoteAddKeyBox" FontFamily="Cascadia Mono, Consolas" AutomationProperties.Name="Access key or password of the PC to watch" />
+                                                <WrapPanel Margin="0,12,0,0">
+                                                    <Button x:Name="RemoteAddButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="RemoteAdd_Click" />
+                                                    <Button x:Name="RemoteFindButton" Content="Find on this network" Margin="0,0,0,6" Click="RemoteFind_Click"
+                                                            ToolTip="Ask the network which PCs share with Sysoptimizer on this port" />
+                                                </WrapPanel>
+                                                <ItemsControl x:Name="RemoteFoundList" Margin="0,4,0,0">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Margin="0,0,8,6" Click="RemoteFound_Click" AutomationProperties.Name="{Binding Name, StringFormat=Use {0}}">
+                                                                <TextBlock><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Description, Mode=OneWay}" /></TextBlock>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock x:Name="RemoteAddStatus" Style="{StaticResource SettingsNote}" />
+                                                <ItemsControl x:Name="RemotePcList" Margin="0,8,0,0">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="0,8">
+                                                                <!-- name | Alerts | Remove, in the order Tab takes them -->
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                                    <StackPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                                    </StackPanel>
+                                                                    <CheckBox Grid.Column="1" Content="Alerts" Tag="{Binding Name}" IsChecked="{Binding IsChecked, Mode=OneTime}" Click="RemoteAlerts_Click" VerticalAlignment="Center" Margin="14,0"
+                                                                              ToolTip="Notify here when this PC runs hot, fills its memory or a disk, runs low on battery, or stops answering — with the limits set under Settings → Alerts &amp; history"
+                                                                              AutomationProperties.Name="{Binding Name, StringFormat=Alerts for {0}}" />
+                                                                    <Button Grid.Column="2" Content="Remove" Tag="{Binding Name}" Click="RemoteRemove_Click" AutomationProperties.Name="{Binding Name, StringFormat=Remove {0}}" />
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+                            </ScrollViewer>
+
+                            <!-- About: what this is and which version on the left, where to go from it on the right -->
+                            <ScrollViewer x:Name="AboutPage" Visibility="Collapsed" Style="{StaticResource GlassScrollViewer}">
+                                <Grid Margin="16">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="1000*" MaxWidth="1200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="2,4,16,0">
+                                            <TextBlock Text="Sysoptimizer" FontSize="28" FontWeight="Bold" AutomationProperties.HeadingLevel="Level1" />
+                                            <TextBlock x:Name="AboutVersionText" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,6" />
+                                            <TextBlock Text="Watches, records and tidies up your PC — by Protagonist Labs." Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource CaseLabel}" Tag="Works with" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,28,0,8" AutomationProperties.HeadingLevel="Level2" />
+                                            <StackPanel x:Name="WorksWithList" />
+                                        </StackPanel>
+                                        <Border Grid.Column="2" Style="{StaticResource SettingsCard}" Padding="18,6" VerticalAlignment="Top">
+                                            <StackPanel>
+                                                <StackPanel.Resources>
+                                                    <Style TargetType="Border"><Setter Property="BorderBrush" Value="{DynamicResource Border}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="Padding" Value="0,10" /></Style>
+                                                </StackPanel.Resources>
+                                                <Border>
+                                                    <StackPanel>
+                                                        <TextBlock FontWeight="SemiBold"><Hyperlink x:Name="CheckUpdatesLink" Click="CheckUpdatesLink_Click">Check for updates</Hyperlink></TextBlock>
+                                                        <TextBlock Text="Sysoptimizer also checks on its own and offers new versions as they come out." Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border>
+                                                    <StackPanel>
+                                                        <TextBlock FontWeight="SemiBold"><Hyperlink Click="WhatsNew_Click">What's new</Hyperlink></TextBlock>
+                                                        <TextBlock Text="Every release, month by month — also in the tray menu." Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border>
+                                                    <StackPanel>
+                                                        <TextBlock FontWeight="SemiBold"><Hyperlink Click="ConnectClaude_Click">Connect to Claude</Hyperlink></TextBlock>
+                                                        <TextBlock Text="Lets Claude read your recorded history and answer questions like &quot;what slowed my PC down yesterday?&quot;" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border>
+                                                    <StackPanel>
+                                                        <TextBlock FontWeight="SemiBold"><Hyperlink NavigateUri="mailto:feedback@protagonistlabs.app?subject=Sysoptimizer%20feedback" RequestNavigate="Link_Navigate">Send feedback</Hyperlink></TextBlock>
+                                                        <TextBlock Text="feedback@protagonistlabs.app — bugs, ideas, anything." Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border>
+                                                    <StackPanel>
+                                                        <TextBlock FontWeight="SemiBold"><Hyperlink NavigateUri="https://protagonistlabs.app/sysoptimizer/?utm_source=sysoptimizer&amp;utm_medium=app&amp;utm_campaign=about" RequestNavigate="Link_Navigate">Website</Hyperlink></TextBlock>
+                                                        <TextBlock Text="protagonistlabs.app/sysoptimizer" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border BorderThickness="0">
+                                                    <StackPanel>
+                                                        <TextBlock FontWeight="SemiBold"><Hyperlink NavigateUri="https://protagonistlabs.app/?utm_source=sysoptimizer&amp;utm_medium=app&amp;utm_campaign=more-apps" RequestNavigate="Link_Navigate">More apps from Protagonist Labs</Hyperlink></TextBlock>
+                                                        <TextBlock Text="protagonistlabs.app" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+                            </ScrollViewer>
+                        </Grid>
+                    </DockPanel>
                 </TabItem>
 
             </TabControl>
@@ -1205,7 +1360,7 @@
                         <ComboBox x:Name="ThemeCombo" Width="190" VerticalAlignment="Center" AutomationProperties.Name="Theme"
                                   ToolTip="Hover a theme in the list to try it on; click to keep it" />
                         <TextBlock Style="{StaticResource CaseLabel}" Tag="Showing" Foreground="{DynamicResource TextSecondary}" FontSize="11" VerticalAlignment="Center" Margin="24,0,8,0" />
-                        <ComboBox x:Name="HistorySourceCombo" Width="150" VerticalAlignment="Center" SelectionChanged="HistorySource_Changed" AutomationProperties.Name="Which PC to show" ToolTip="This PC, or one added under About → Remote monitoring: Resources, Disks, Network, History and Events follow it" />
+                        <ComboBox x:Name="HistorySourceCombo" Width="150" VerticalAlignment="Center" SelectionChanged="HistorySource_Changed" AutomationProperties.Name="Which PC to show" ToolTip="This PC, or one added under Settings → Remote monitoring: Overview, Hardware, History and Events follow it" />
                     </StackPanel>
                 </DockPanel>
                 <ScrollViewer Style="{StaticResource GlassScrollViewer}" VerticalScrollBarVisibility="Auto" Height="114" Margin="0,4,0,0"
