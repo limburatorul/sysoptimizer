@@ -18,6 +18,8 @@ The gear tab used to be one narrow column, two screens long. Now it is three pag
 **Smaller things**
 - Tab now reaches a password box before its button, and a watched PC's Alerts before its Remove.
 - Messages that pointed to "the About tab" name the page you need: Settings → Remote monitoring.
+**The tray menu matches your taskbar**
+- With Windows set to Custom, a dark taskbar and light apps, the tray menu came up light. It now follows the Windows mode, the taskbar's.
 
 ## 1.22 | 2026-11-01 | Five new themes, from Sparta to Windows XP
 Five new looks, for a bit of nostalgia. Pick one from the list at the bottom of the window, which previews each as you hover it.
