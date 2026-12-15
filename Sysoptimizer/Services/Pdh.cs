@@ -31,6 +31,14 @@ internal static class Pdh
     private static extern uint PdhCloseQuery(IntPtr hQuery);
 
     [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PdhGetFormattedCounterArrayW(IntPtr hCounter, uint dwFormat, ref uint lpdwBufferSize, out uint lpdwItemCount, IntPtr ItemBuffer);
+
+    private const uint PDH_MORE_DATA = 0x800007D2;
+
+    // PDH_FMT_COUNTERVALUE_ITEM_W: the instance name's pointer, then the value (status at +0, double at +8).
+    private static readonly int ItemSize = IntPtr.Size + 16;
+
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
     private static extern uint PdhEnumObjectItemsW(
         string? szDataSource, string? szMachineName, string szObjectName,
         IntPtr mszCounterList, ref uint pcchCounterListLength,
@@ -61,7 +69,40 @@ internal static class Pdh
             return value.doubleValue;
         }
 
-        public void Dispose() => PdhCloseQuery(_handle);
+        private IntPtr _array;
+        private uint _arraySize;
+
+        /// <summary>
+        /// Every instance of a wildcard counter (…(*)\…) as of the last Collect(): PDH re-expands the wildcard
+        /// on each collect, so instances that come and go (GPU engines) need no re-enumerating and leave nothing behind.
+        /// </summary>
+        public List<(string Instance, double Value)> ReadArray(int index)
+        {
+            var items = new List<(string, double)>();
+            if (index < 0 || index >= _counters.Count) return items;
+            uint size = _arraySize, status, count;
+            while ((status = PdhGetFormattedCounterArrayW(_counters[index], PDH_FMT_DOUBLE, ref size, out count, _array)) == PDH_MORE_DATA)
+            {
+                if (_array != IntPtr.Zero) Marshal.FreeHGlobal(_array);
+                _arraySize = size = Math.Max(size, _arraySize * 2);
+                _array = Marshal.AllocHGlobal((int)_arraySize);
+            }
+            if (status != 0) return items; // no instance right now (no app holds the GPU)
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr item = _array + i * ItemSize;
+                if (Marshal.ReadInt32(item, IntPtr.Size) != 0) continue; // this instance's value isn't valid
+                items.Add((Marshal.PtrToStringUni(Marshal.ReadIntPtr(item))!, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(item, IntPtr.Size + 8))));
+            }
+            return items;
+        }
+
+        public void Dispose()
+        {
+            PdhCloseQuery(_handle);
+            if (_array != IntPtr.Zero) Marshal.FreeHGlobal(_array);
+            _array = IntPtr.Zero;
+        }
     }
 
     /// <summary>Instance names for a counter object, e.g. "PhysicalDisk" -> ["0 C:", "1 D:", "_Total"].</summary>

@@ -13,6 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The app gets it through LibreHardwareMonitorLib; ProcessMonitor reads a command line with it -->
+    <PackageReference Include="System.Management" Version="10.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Sysoptimizer\Services\HistoryStore.cs" Link="HistoryStore.cs" />
     <Compile Include="..\Sysoptimizer\Services\RemoteHistory.cs" Link="RemoteHistory.cs" />
     <Compile Include="..\Sysoptimizer\Services\EnergyService.cs" Link="EnergyService.cs" />
@@ -26,6 +31,10 @@
     <Compile Include="..\Sysoptimizer\Services\CleanupService.cs" Link="CleanupService.cs" />
     <Compile Include="..\Sysoptimizer\Services\PeripheralReports.cs" Link="PeripheralReports.cs" />
     <Compile Include="..\Sysoptimizer\Models\ResourceSnapshot.cs" Link="ResourceSnapshot.cs" />
+    <Compile Include="..\Sysoptimizer\Services\ProcessMonitor.cs" Link="ProcessMonitor.cs" />
+    <Compile Include="..\Sysoptimizer\Services\Pdh.cs" Link="Pdh.cs" />
+    <Compile Include="..\Sysoptimizer\Services\Connections.cs" Link="Connections.cs" />
+    <Compile Include="..\Sysoptimizer\Services\StartupService.cs" Link="StartupService.cs" />
     <EmbeddedResource Include="..\Sysoptimizer\whatsnew.txt" LogicalName="Sysoptimizer.whatsnew.txt" />
     <EmbeddedResource Include="..\Sysoptimizer\WhatsNew\*.jpg" LogicalName="Sysoptimizer.WhatsNew.%(Filename).jpg" />
   </ItemGroup>

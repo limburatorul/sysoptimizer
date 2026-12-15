@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Management;
 
 namespace Sysoptimizer.Services;
 
@@ -18,6 +19,42 @@ public static class ServiceManager
         ("RetailDemo", "Retail Demo Service", "Store-display demo mode", "demand"),
         ("WerSvc", "Windows Error Reporting Service", "Sends error reports to Microsoft", "demand"),
     };
+
+    /// <param name="Key">The service's own name (wuauserv); <paramref name="Name"/> is what Windows shows (Windows Update).</param>
+    public sealed record ServiceInfo(string Key, string Name, int Pid, string Status, string StartType, string? Description);
+
+    /// <summary>Every service Windows has, as Argus and services.msc list them: one WMI query, about a tenth of a second.</summary>
+    public static List<ServiceInfo> ListAll()
+    {
+        using var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, ProcessId, State, StartMode, DelayedAutoStart, Description FROM Win32_Service");
+        var list = new List<ServiceInfo>();
+        foreach (ManagementObject s in searcher.Get())
+        {
+            using (s)
+            {
+                string start = s["StartMode"]?.ToString() switch
+                {
+                    "Auto" => s["DelayedAutoStart"] is true ? "Automatic (Delayed Start)" : "Automatic",
+                    "Manual" => "Manual", "Disabled" => "Disabled", "Boot" or "System" => "Boot", var other => other ?? "",
+                };
+                string state = s["State"]?.ToString() switch { "Start Pending" => "Starting", "Stop Pending" => "Stopping", var other => other ?? "" };
+                list.Add(new ServiceInfo(s["Name"]?.ToString() ?? "", s["DisplayName"]?.ToString() ?? "", Convert.ToInt32(s["ProcessId"] ?? 0), state, start,
+                    s["Description"]?.ToString() is { Length: > 0 } d ? d : null));
+            }
+        }
+        return list.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    public static void Start(string serviceName) => RunSc($"start \"{serviceName}\"");
+    public static void Stop(string serviceName) => RunSc($"stop \"{serviceName}\"");
+
+    /// <summary>Stops it, waits up to 10 s for it to be stopped, then starts it.</summary>
+    public static void Restart(string serviceName)
+    {
+        Stop(serviceName);
+        for (int i = 0; i < 20 && GetStatus(serviceName) != "Stopped"; i++) Thread.Sleep(500);
+        Start(serviceName);
+    }
 
     public static string GetStatus(string serviceName)
     {

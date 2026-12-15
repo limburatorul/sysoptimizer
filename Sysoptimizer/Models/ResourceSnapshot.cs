@@ -1,8 +1,12 @@
+using System.Text.Json.Serialization;
+using Sysoptimizer.Services;
+
 namespace Sysoptimizer.Models;
 
 public class DiskSnapshot
 {
     public string Name { get; set; } = "";
+    public string Letters { get; set; } = ""; // "C: D:"; empty from a PC on a version before 1.24
     public double ActivePercent { get; set; }
     public double ReadMBs { get; set; }
     public double WriteMBs { get; set; }
@@ -12,6 +16,7 @@ public class DiskSnapshot
 public class NetSnapshot
 {
     public string Name { get; set; } = "";
+    public string? Model { get; set; } // the adapter itself, "Intel(R) Wi-Fi 6 AX201 160MHz"
     public double DownMbps { get; set; }
     public double UpMbps { get; set; }
     public double LinkSpeedMbps { get; set; }
@@ -78,7 +83,14 @@ public class ResourceSnapshot
 {
     public double CpuPercent { get; set; }
     public List<double> CpuThreads { get; set; } = new();
+    public double CpuKernelPercent { get; set; } // the part spent in Windows itself (drivers, the kernel)
     public double CpuFrequencyGHz { get; set; }
+    public double CpuBaseGHz { get; set; }
+    public string? CpuName { get; set; }
+    public string? GpuName { get; set; }
+    public int ProcessCount { get; set; }
+    public int ThreadCount { get; set; }
+    public int HandleCount { get; set; }
     public double UptimeSeconds { get; set; }
     public double CpuTempC { get; set; } = double.NaN;
     public double GpuTempC { get; set; } = double.NaN;
@@ -93,12 +105,27 @@ public class ResourceSnapshot
     public double MemUsedGB { get; set; }
     public double MemTotalGB { get; set; }
     public double MemPercent { get; set; }
+    public double MemCommittedGB { get; set; }
+    public double MemCommitLimitGB { get; set; }
+    public double MemCachedGB { get; set; }
+    public double MemPagedPoolGB { get; set; }
+    public double MemNonPagedPoolGB { get; set; }
+    // The memory bar's parts (0 from a PC on a version before 1.24): in use is the rest.
+    public double MemModifiedGB { get; set; }
+    public double MemStandbyGB { get; set; }
+    public double MemFreeGB { get; set; }
     public bool GpuAvailable { get; set; }
     public double GpuPercent { get; set; }
     public double GpuMemUsedGB { get; set; }
+    public double GpuSharedGB { get; set; }
+    public Dictionary<string, double> GpuEngines { get; set; } = new(); // 3D, Copy, Compute, Video: each kind's busiest engine
     public List<DiskSnapshot> Disks { get; set; } = new();
     public List<NetSnapshot> Nets { get; set; } = new();
     public List<DriveSpace> Drives { get; set; } = new(); // fixed drives' free space, read every 30 s
     public List<DriveHealth> DriveHealth { get; set; } = new(); // read every minute
     public List<PeripheralBattery> Peripherals { get; set; } = new(); // read every 5 minutes
+
+    // This PC's own: never sent to a phone or another PC.
+    [JsonIgnore] public List<ProcessUsage>? Processes { get; set; } // read every 10 s (2 s under load or with the app list open)
+    [JsonIgnore] public bool RecordApps { get; set; }                // these apps go into the history
 }

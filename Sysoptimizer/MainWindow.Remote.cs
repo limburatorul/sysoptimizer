@@ -187,8 +187,9 @@ public partial class MainWindow
     private static byte[]? RemoteList(string name) => name switch
     {
         "startup" => JsonSerializer.SerializeToUtf8Bytes(StartupService.GetItems()),
-        "services" => JsonSerializer.SerializeToUtf8Bytes(ServiceManager.KnownServices.ToDictionary(s => s.Key, s => ServiceManager.GetStatus(s.Key))),
+        "services" => JsonSerializer.SerializeToUtf8Bytes(ServiceManager.ListAll()),
         "boots" => JsonSerializer.SerializeToUtf8Bytes(BootService.Read()),
+        "connections" => JsonSerializer.SerializeToUtf8Bytes(Connections.Read()),
         "log" => System.Text.Encoding.UTF8.GetBytes(AppLog.Tail()),
         _ => null,
     };
@@ -206,6 +207,9 @@ public partial class MainWindow
             "startup-disable" => $"stopping {command.Target} from starting with Windows",
             "service-enable" => $"re-enabling the {command.Target} service",
             "service-disable" => $"stopping and disabling the {command.Target} service",
+            "service-start" => $"starting the {command.Target} service",
+            "service-stop" => $"stopping the {command.Target} service",
+            "service-restart" => $"restarting the {command.Target} service",
             "install-winget" or "install-file" => $"installing {command.Target}",
             "install-url" => $"installing from {command.Target}",
             "receive-file" => $"sending {command.Target} to the Downloads folder",
@@ -228,7 +232,7 @@ public partial class MainWindow
             "cleanup" => CleanAll(out output),
             "update-app" => UpdateSelf(out output),
             "startup-enable" or "startup-disable" => SetStartup(command.Target!, enable: command.Action == "startup-enable", out output),
-            "service-enable" or "service-disable" => SetService(command.Target!, enable: command.Action == "service-enable", out output),
+            "service-enable" or "service-disable" or "service-start" or "service-stop" or "service-restart" => SetService(command.Target!, command.Action, out output),
             _ => ShutDown(restart: command.Action == "restart", out output),
         };
         Dispatcher.Invoke(() => Log($"{(scheduled ? "Scheduled" : "Remote request")} ({what}): {(ok ? "done" : "failed")} — {LastLine(output)}"));
@@ -372,17 +376,23 @@ public partial class MainWindow
 
     private static bool SetStartup(string name, bool enable, out string output)
     {
-        var item = StartupService.GetItems().FirstOrDefault(i => i.Name == name && (i.Location == "Disabled") == enable);
+        var item = StartupService.GetItems().FirstOrDefault(i => i.Name == name && i.IsOn != enable);
         if (item == null) { output = $"{name} isn't {(enable ? "a disabled" : "an enabled")} startup entry there"; return false; }
-        if (enable) StartupService.Enable(item); else StartupService.Disable(item);
+        StartupService.SetEnabled(item, enable);
         output = enable ? $"{name} starts with Windows again" : $"{name} no longer starts with Windows";
         return true;
     }
 
-    private static bool SetService(string key, bool enable, out string output)
+    private static bool SetService(string key, string action, out string output)
     {
-        if (!ServiceManager.KnownServices.Any(s => s.Key == key)) { output = $"{key} isn't one of the services Sysoptimizer manages"; return false; }
-        if (enable) ServiceManager.EnableAndStart(key); else ServiceManager.StopAndDisable(key);
+        // Only a service that exists here: the name goes into sc.exe's command line.
+        if (!ServiceManager.ListAll().Any(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase))) { output = $"there's no {key} service there"; return false; }
+        Action<string> act = action switch
+        {
+            "service-enable" => ServiceManager.EnableAndStart, "service-disable" => ServiceManager.StopAndDisable,
+            "service-start" => ServiceManager.Start, "service-stop" => ServiceManager.Stop, _ => ServiceManager.Restart,
+        };
+        act(key);
         output = $"{key}: {ServiceManager.GetStatus(key)}";
         return true;
     }
@@ -861,6 +871,7 @@ public partial class MainWindow
         _remoteProcesses = new();
         _processRows.Clear();
         _processRowMap.Clear();
+        CloseProcessDetails();
         ResetLiveGraphs();
         if (_historyApp != null) HistoryAppClear_Click(this, new RoutedEventArgs());
         if (!IsLoaded) return;

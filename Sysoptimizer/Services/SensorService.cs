@@ -4,7 +4,7 @@ namespace Sysoptimizer.Services;
 
 /// <param name="Fans">Each fan that is spinning, by name: the board's headers ("Fan 2") and the graphics card's ("GPU").</param>
 /// <param name="BatteryWatts">How fast the battery charges or drains, when the laptop reports it.</param>
-public sealed record SensorReading(double CpuC, double GpuC, double CpuWatts, double GpuWatts, List<(string Name, double Rpm)> Fans, double BatteryWatts);
+public sealed record SensorReading(double CpuC, double GpuC, double CpuWatts, double GpuWatts, List<(string Name, double Rpm)> Fans, double BatteryWatts, string? GpuName);
 
 /// <summary>
 /// Temperatures, power draw and fan speeds via LibreHardwareMonitor. GPU readings come from the vendor
@@ -26,6 +26,7 @@ public sealed class SensorService : IDisposable
     public SensorReading Read()
     {
         double cpu = double.NaN, gpu = double.NaN, cpuW = double.NaN, gpuW = double.NaN, batteryW = double.NaN;
+        string? gpuName = null;
         var fans = new List<(string, double)>();
         foreach (var hardware in _computer.Hardware)
         {
@@ -38,6 +39,7 @@ public sealed class SensorService : IDisposable
                     break;
                 case HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.GpuIntel when double.IsNaN(gpu):
                     // first GPU wins — the discrete card is listed before an iGPU
+                    gpuName = hardware.Name;
                     gpu = Pick(hardware, SensorType.Temperature, GpuPreference);
                     gpuW = Pick(hardware, SensorType.Power, GpuPowerPreference);
                     fans.AddRange(Spinning(hardware).Select(f => (hardware.Sensors.Count(s => s.SensorType == SensorType.Fan) > 1 ? $"GPU {f.Name}" : "GPU", f.Rpm)));
@@ -55,7 +57,7 @@ public sealed class SensorService : IDisposable
                     break;
             }
         }
-        return new SensorReading(cpu, gpu, cpuW, gpuW, fans, batteryW);
+        return new SensorReading(cpu, gpu, cpuW, gpuW, fans, batteryW, gpuName);
     }
 
     /// <summary>Fans turning now; a header with nothing plugged in reads 0 and isn't a fan worth listing.</summary>

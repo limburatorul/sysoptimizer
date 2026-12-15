@@ -53,7 +53,7 @@ public static class HealthService
             score -= Math.Min(20, runningBloat * 4);
         }
 
-        int startupCount = StartupService.GetItems().Count(i => i.Location != "Disabled");
+        int startupCount = StartupService.GetItems().Count(i => i.IsOn);
         if (startupCount > 10) { issues.Add($"{startupCount} apps launch at startup"); score -= 10; }
 
         if (issues.Count == 0) issues.Add("No issues found.");

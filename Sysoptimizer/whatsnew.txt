@@ -4,6 +4,30 @@
 # WhatsNew\<x.y>.jpg (1920 x 340, made from the studio's banner template, the month it came out); the others
 # show their month's picture, WhatsNew\m<MM>.jpg, which must exist for every month listed.
 
+## 1.24 | 2026-12-15 | Laid out like Argus, with much more to see
+Sysoptimizer now reads like Argus, the open-source task manager it borrows its layout from: the same tabs in the same order, and the same pages behind them. Our own extras, Hardware and Tools, sit where Argus has Components.
+**The tabs**
+- **Processes · Performance · Services · Startup · Connections · History**, then Hardware, Tools, Settings and About. Sysoptimizer opens on Processes.
+- Services and Startup left Tools → Speed up for tabs of their own. Connections is new.
+- History gathers what's recorded over time: the **Chart**, each app's history (**Apps**), Windows' **Events** and the **Privacy** log.
+**Processes**
+- Live cards along the top: CPU with its speed, temperature and power; memory; disk with its hottest drive; network; GPU.
+- Apps and background processes in two groups, each heavy cell shaded so the busy ones stand out.
+- **Click a process** for its details on the right: live CPU and memory charts, publisher, how long it has run, threads and handles, what started it, its command line and where it lives, with Open file location and End task.
+**Performance**
+- Every part with its own page: CPU, memory, each disk, each network adapter, the GPU, the battery.
+- **Right-click the CPU chart** to see each logical processor.
+- Memory shows what it's made of: in use, modified, standby (cache Windows hands out on demand) and free.
+- The GPU page draws its Copy, Compute and Video engines, and its dedicated and shared memory.
+- A disk's transfer chart draws reads as a line and writes dashed.
+**Services, Startup, Connections**
+- **Services**: every service with its process, state and startup type; start, stop or restart it, and see which ones can be turned off.
+- **Startup**: also lists scheduled tasks that run at sign-in and Store apps' startup tasks, each with Windows' own switch, the one Task Manager flips. A missing program is flagged.
+- **Connections**: every TCP and UDP connection, which app owns it and whom it talks to.
+**History**
+- A second line on the chart shows the CPU or GPU **temperature**, on its own scale on the right.
+- Under the chart, the apps at the moment you point at, or over the whole range, with a small trend of each.
+
 ## 1.23 | 2026-11-28 | Settings, tidied into three pages
 The gear tab used to be one narrow column, two screens long. Now it is three pages, picked with the pills at the top like Activity and Tools.
 **Alerts & history**

@@ -27,6 +27,48 @@ Check(Ecosystem.NoRoot(@"\\10.10.0.253\Games\SteamUnlocked\X\x.exe") == Ecosyste
       && Ecosystem.NoRoot(@"\\?\UNC\nas\Games\a.exe") == @"\a.exe" && Ecosystem.NoRoot(@"\\?\C:\a.exe") == @"\a.exe"
       && Ecosystem.NoRoot(@"C:\Games\a.exe") == @"\Games\a.exe", "fps: a game's path matches whatever drive or share it is reached by");
 
+// Apps from one NtQuerySystemInformation call: this process is there under Process.ProcessName's name, with its
+// memory, and the CPU it burns between two samples.
+using (var apps = new ProcessMonitor())
+{
+    var none = new Dictionary<int, double>();
+    apps.Sample(none, none);
+    var burn = System.Diagnostics.Stopwatch.StartNew();
+    while (burn.ElapsedMilliseconds < 300) { }
+    string scratch = Path.GetTempFileName();
+    File.WriteAllBytes(scratch, new byte[8 << 20]); // 8 MB written between the samples: the I/O counters past WorkingSetSize must see it
+    using (var f = new FileStream(scratch, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.WriteThrough)) f.Flush(true);
+    var list = apps.Sample(none, none);
+    using var me = System.Diagnostics.Process.GetCurrentProcess();
+    var mine = list.FirstOrDefault(p => p.Name == me.ProcessName);
+    Check(mine != null && mine.Cpu > 0 && Math.Abs(mine.RamMB - me.WorkingSet64 / 1048576.0) < 50 && mine.Path?.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true,
+        $"processes: this one is read natively ({mine?.Name}, {mine?.Cpu:0.#}% CPU, {mine?.RamMB:0} MB)");
+    Check(list.Any(p => p.Name == "System") && list.Count >= System.Diagnostics.Process.GetProcesses().Select(p => p.ProcessName).Distinct().Count() - 5,
+        $"processes: every app is listed ({list.Count})");
+    File.Delete(scratch);
+    var (command, parent) = ProcessMonitor.Inspect(Environment.ProcessId);
+    Check(mine is { Threads: > 0, Handles: > 0, Started: { } started } && Math.Abs((started - me.StartTime).TotalSeconds) < 2
+          && command?.Contains("Sysoptimizer.Tests", StringComparison.OrdinalIgnoreCase) == true && parent != null,
+        $"processes: details for the pane ({mine?.Threads} threads, started {mine?.Started:T}, by {parent})");
+    Check(mine != null && mine.Pid == Environment.ProcessId && mine.WriteMBs > 1,
+        $"processes: PID and disk writes read from the same entry (pid {mine?.Pid}, {mine?.WriteMBs:0.#} MB/s written)");
+    var windowed = list.Where(p => p.HasWindow).Select(p => p.Name).ToList();
+    Check(windowed.Count < list.Count / 2 && !windowed.Contains("System") && !windowed.Contains("TextInputHost"),
+        $"processes: apps with a window are told apart from the rest ({string.Join(", ", windowed)})");
+}
+
+// PDH wildcard counters expand to every instance: one per logical processor plus _Total.
+using (var query = new Pdh.Query())
+{
+    int cores = query.AddCounter(@"\Processor(*)\% Processor Time");
+    query.Collect();
+    Thread.Sleep(200);
+    query.Collect();
+    var items = query.ReadArray(cores);
+    // A core's value can come back invalid for one read (it then sits out that read), so not always all of them.
+    Check(items.Count >= Environment.ProcessorCount - 1 && items.Count <= Environment.ProcessorCount + 1 && items.Any(i => i.Instance == "0"), $"pdh: a wildcard counter reads every core ({items.Count})");
+}
+
 foreach (var old in Directory.GetDirectories(Path.GetTempPath(), "sysoptimizer-selftest-*")) // earlier runs can't delete their own (today's file is open)
     try { Directory.Delete(old, recursive: true); } catch (IOException) { } // another run still has it
 string folder = Path.Combine(Path.GetTempPath(), "sysoptimizer-selftest-" + Guid.NewGuid().ToString("N")); // never a leftover from an earlier run
@@ -571,6 +613,30 @@ try
 catch (Exception ex)
 {
     Check(false, $"threw {ex.GetType().Name}: {ex.Message}");
+}
+
+// Connections: a socket this process listens on shows up, owned by this PID, with its port the right way round.
+{
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    var all = Connections.Read();
+    listener.Stop();
+    Check(all.Any(c => c.Pid == Environment.ProcessId && c.Protocol == "TCP" && c.LocalPort == port && c.State == "Listening" && c.LocalAddress == "127.0.0.1"),
+        $"connections: our listener on 127.0.0.1:{port} is read back ({all.Count} endpoints)");
+}
+
+// Startup: the program a Run command starts, quoted or not.
+Check(StartupService.ProgramOf("\"C:\\A B\\x.exe\" --tray") == @"C:\A B\x.exe"
+    && StartupService.ProgramOf(@"C:\Tools\y.exe -hidden") == @"C:\Tools\y.exe"
+    && StartupService.ProgramOf("rundll32.exe shell32.dll,Foo") == null, "startup: the program is read out of its command");
+
+// Startup: every place is read without throwing; each package row can be found again by its key.
+{
+    var startup = StartupService.GetItems();
+    var byPlace = string.Join(", ", startup.GroupBy(i => i.Location.Split(' ')[0]).Select(g => $"{g.Key} {g.Count()}"));
+    Check(startup.Where(i => i.Location.StartsWith("App package") || i.Location.StartsWith("Scheduled task")).All(i => i.Key != null),
+        $"startup: {startup.Count} entries ({byPlace})");
 }
 
 // What's new reads whatsnew.txt from the exe: every release header must parse, newest first.

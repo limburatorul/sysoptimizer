@@ -96,6 +96,7 @@ public partial class MainWindow
         var end = utc.ToLocalTime().AddMinutes(30);
         _historyEnd = end >= DateTime.Now ? null : end;
         Tabs.SelectedItem = Tabs.Items.OfType<TabItem>().First(t => (string)t.Header == "History");
+        HistoryChartPill.IsChecked = true;
         if (HistoryRange1h.IsChecked == true) _ = LoadHistory();
         else HistoryRange1h.IsChecked = true; // its Checked handler reloads
     }

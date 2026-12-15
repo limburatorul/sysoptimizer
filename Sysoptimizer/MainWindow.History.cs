@@ -21,7 +21,7 @@ namespace Sysoptimizer;
 public partial class MainWindow
 {
     private const string IconFont = "Segoe Fluent Icons, Segoe MDL2 Assets";
-    private const double BadgeRow = 28, TempBand = 45;
+    private const double BadgeRow = 28, TempBand = 18; // TempBand: the room under the plot, for the range text
 
     private double _historyHours = 1;
     private DateTime? _historyEnd; // null = follow "now"
@@ -358,12 +358,14 @@ public partial class MainWindow
             return;
         }
         HistoryRangeTitle.Text = $"TOP APPS IN THIS RANGE (AVERAGE {MetricLabel().ToUpperInvariant()})";
+        HistoryTrendHeader.Text = $"Trend · {(ListMetric is "mem" or "gpu" ? MetricLabel() : "CPU")}";
         UpdateEnergyText();
         // A day holds a hundred thousand app rows: ranked off the UI thread, so a refresh never stalls it.
         var hist = _hist;
         string metric = _historyMetric, sortKey = SortKey();
+        var (trendFrom, trendTo) = (_historyFrom.ToUniversalTime(), _historyTo.ToUniversalTime());
         double price = _kwhPrice, hours = ListMetric == "watts" && !double.IsNaN(price) ? RangeEnergy().Hours : 0;
-        Func<List<OptionItem>> rank = ListMetric switch
+        Func<System.Collections.IList> rank = ListMetric switch
         {
             // Averaged over the moments each app drew, not the whole range: a game played for ten minutes
             // of a day still reads its own frame rate. The low is the worst moment recorded.
@@ -385,24 +387,100 @@ public partial class MainWindow
                         Note = $"{t.Watts:0.0} W" + (double.IsNaN(price) ? "" : $" · {Money(t.Watts * hours / 1000 * price)}"),
                     }).ToList();
             },
-            _ => () => HistoryStore.TopProcesses(hist.Processes, sortKey).Select(t => new OptionItem
+            // Argus' range table: every app's averages over the range, its trend, and its estimated power.
+            _ => () =>
             {
-                Name = t.Name,
-                Description = $"CPU peak {t.PeakCpu:0}% · {FormatMB(t.PeakRamMB)} peak" + (t.PeakGpu >= 1 ? $" · GPU peak {t.PeakGpu:0}%" : ""),
-                Note = metric switch { "mem" => FormatMB(t.AvgRamMB), "gpu" => $"{t.AvgGpu:0.0}% GPU", _ => $"{t.AvgCpu:0.0}% CPU" },
-            }).ToList(),
+                var top = HistoryStore.TopProcesses(hist.Processes, sortKey, limit: 50);
+                var names = top.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                int snapshots = Math.Max(1, hist.Processes.Select(p => p.Time).Distinct().Count());
+                var watts = hist.Processes.Where(p => names.Contains(p.Name)).GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.Sum(p => WattsOf(p, hist.System)) / snapshots, StringComparer.OrdinalIgnoreCase);
+                var rows = top.Select(t => new HistoryAppRow
+                {
+                    Name = t.Name, Cpu = (float)t.AvgCpu, RamMB = (float)t.AvgRamMB, Gpu = (float)t.AvgGpu, Watts = watts.GetValueOrDefault(t.Name),
+                    Trend = Trend(hist.Processes, t.Name, metric, trendFrom, trendTo),
+                }).ToList();
+                HistoryAppRow.SetHeat(rows);
+                return rows;
+            },
         };
         Task.Run(rank).ContinueWith(t =>
         {
-            if (ticket == _rangeTicket) HistoryRangeList.ItemsSource = t.Result; // else the range moved on: a newer ranking follows
+            if (ticket != _rangeTicket) return; // the range moved on: a newer ranking follows
+            HistoryRangeList.ItemsSource = t.Result;
+            // The moment's rows borrow these trends: the same curve, whichever moment the pointer is on.
+            _rangeTrends = t.Result.OfType<HistoryAppRow>().ToDictionary(r => r.Name, r => r.Trend, StringComparer.OrdinalIgnoreCase);
+            _detailsShown = null;
         }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.FromCurrentSynchronizationContext());
     }
 
+    /// <summary>
+    /// Argus' "Trend" column: an app's metric across the range as a small curve, each of 32 slots its peak there.
+    /// Drawn 80 × 18, scaled to the app's own peak; built off the UI thread, so frozen.
+    /// </summary>
+    private static Geometry? Trend(List<ProcSample> processes, string app, string metric, DateTime from, DateTime to)
+    {
+        const int Slots = 32;
+        const double W = 80, H = 18;
+        double span = (to - from).TotalSeconds;
+        if (span <= 0) return null;
+        var peaks = new float[Slots];
+        foreach (var p in processes)
+        {
+            if (!string.Equals(p.Name, app, StringComparison.OrdinalIgnoreCase)) continue;
+            int slot = (int)((p.Time - from).TotalSeconds / span * Slots);
+            if (slot < 0 || slot >= Slots) continue;
+            float v = metric switch { "mem" => p.RamMB, "gpu" => p.Gpu, _ => p.Cpu };
+            if (v > peaks[slot]) peaks[slot] = v;
+        }
+        float max = peaks.Max();
+        if (max <= 0) return null;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            var points = Enumerable.Range(0, Slots).Select(i => new Point((i + 0.5) * W / Slots, H - peaks[i] / max * (H - 1))).ToList();
+            ctx.BeginFigure(points[0], false, false);
+            for (int k = 1; k < points.Count; k++) // the same flat-at-each-point Beziers as SmoothThrough, but stroked
+            {
+                double mid = (points[k - 1].X + points[k].X) / 2;
+                ctx.BezierTo(new Point(mid, points[k - 1].Y), new Point(mid, points[k].Y), points[k], true, true);
+            }
+        }
+        g.Freeze();
+        return g;
+    }
+
     private int _rangeTicket;
+    private Dictionary<string, Geometry?> _rangeTrends = new(StringComparer.OrdinalIgnoreCase);
     private System.Windows.Threading.DispatcherTimer? _measuredTimer;
     private int _measuredRequest;
 
-    private void HistoryMeasured_Click(object sender, RoutedEventArgs e) => UpdateRangeList();
+    private void HistoryMeasured_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryMeasuredCheck.IsChecked == true) HistoryListRange.IsChecked = true; // Windows' figures are for a range, never a moment
+        UpdateRangeList();
+    }
+
+    /// <summary>Argus' Moment / Range switch: one table, the apps at the pointer or across the view.</summary>
+    private void HistoryListMode_Checked(object sender, RoutedEventArgs e)
+    {
+        if (HistoryRangeList == null) return; // while the window is still being built
+        bool range = HistoryListRange.IsChecked == true;
+        HistoryRangeList.Visibility = HistoryRangeTitle.Visibility = range ? Visibility.Visible : Visibility.Collapsed;
+        HistoryCursorList.Visibility = HistoryCursorTitle.Visibility = range ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void HistoryAppSearch_Changed(object sender, TextChangedEventArgs e)
+    {
+        string q = HistoryAppSearch.Text.Trim();
+        Predicate<object>? filter = q.Length == 0 ? null : o => o switch
+        {
+            HistoryAppRow r => r.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase),
+            OptionItem i => i.Name?.Contains(q, StringComparison.CurrentCultureIgnoreCase) == true,
+            _ => true,
+        };
+        HistoryCursorList.Items.Filter = HistoryRangeList.Items.Filter = filter;
+    }
 
     /// <summary>The range's apps by the energy Windows itself measured (SRUM) — this PC's, or the watched one's.</summary>
     private async Task ShowMeasured()
@@ -502,14 +580,15 @@ public partial class MainWindow
     }
     private string SortKey() => ListMetric switch { "mem" => "ram", "gpu" => "gpu", _ => "cpu" };
 
-    private string? _historyApp; // null = the whole PC; otherwise the chart plots this one app
+    private string? _historyApp; // an app laid over the PC's curve, dashed (Argus' process overlay); null = the PC alone
+    private double _memTotalMB;  // the shown PC's RAM: an app's memory is drawn as its share of it, on the PC's own 0-100% scale
     private bool _compare;       // also draw the stretch just before the range, as long as it, dashed
     private List<SysSample> _before = new();
     private DateTime ViewFrom => _compare ? _historyFrom - (_historyTo - _historyFrom) : _historyFrom; // the days the view needs
     private double _scale = 100;  // what the chart's full height stands for, in the metric's own unit
 
     /// <summary>Percent metrics fill a fixed 0-100 %; disk, network and an app's memory scale to what's on screen.</summary>
-    private bool InPercent => _historyApp == null ? IsPercentMetric(_historyMetric) : _historyMetric is "cpu" or "gpu";
+    private bool InPercent => IsPercentMetric(_historyMetric);
     private static bool IsPercentMetric(string metric) => metric is "cpu" or "mem" or "gpu" or "battery";
     private static float Raw(SysSample s, string metric) => RawOf(metric)(s);
 
@@ -534,6 +613,21 @@ public partial class MainWindow
         : _historyMetric switch { "disk" => $"{v:0.#} MB/s", "net" => $"{v:0.#} Mbps", "power" => $"{v:0} W", "fan" => $"{v:0} RPM", "fps" => $"{v:0} FPS", _ => FormatMB(v) };
 
     /// <summary>1, 2 or 5 × a power of ten, at least the value: a scale whose labels read cleanly.</summary>
+    /// <summary>Argus' percent axis: the first of 10, 20, 25, 40, 50, 75, 100 with the peak 6% under it.</summary>
+    private static double PercentTop(double peak) =>
+        new[] { 10.0, 20, 25, 40, 50, 75, 100 }.FirstOrDefault(step => peak * 1.06 <= step, 100);
+
+    /// <summary>How many rows cut the scale into whole steps: 40 in four, 25 in five, 75 in three.</summary>
+    private static int RowsFor(double scale)
+    {
+        foreach (int rows in new[] { 4, 5, 3 })
+        {
+            double step = scale / rows;
+            if (Math.Abs(step - Math.Round(step)) < 1e-6 || (step < 1 && Math.Abs(step * 10 - Math.Round(step * 10)) < 1e-6)) return rows;
+        }
+        return 4;
+    }
+
     private static double NiceCeiling(double max)
     {
         if (!(max > 0)) return 1;
@@ -596,15 +690,22 @@ public partial class MainWindow
         double X(DateTime utc) => (utc - fromUtc).TotalSeconds / span * w;
         double Y(double v) => bottom - Math.Clamp(v, 0, 100) / 100 * plotH;
 
-        var samples = _historyApp == null ? _hist.System : AppSeries(_historyApp);
+        var samples = _hist.System;
+        var app = _historyApp == null ? null : AppSeries(_historyApp);
         var shift = _historyTo - _historyFrom;
-        var before = _compare && _historyApp == null ? _before.Select(s => s with { Time = s.Time + shift }).ToList() : null;
-        _scale = InPercent ? 100 : NiceCeiling(samples.Concat(before ?? new()).Select(x => Raw(x, _historyMetric)).Where(v => !float.IsNaN(v)).DefaultIfEmpty(0).Max());
+        var before = _compare ? _before.Select(s => s with { Time = s.Time + shift }).ToList() : null;
+        // An app's memory is in MB, drawn as its share of the PC's RAM: it's scaled the same way here.
+        Func<SysSample, float> appValue = _historyMetric == "mem"
+            ? x => _memTotalMB > 0 ? (float)(x.Mem / _memTotalMB * 100) : float.NaN
+            : x => Raw(x, _historyMetric);
+        double peak = samples.Concat(before ?? new()).Select(x => Raw(x, _historyMetric)).Concat((app ?? new()).Select(appValue))
+            .Where(v => !float.IsNaN(v)).DefaultIfEmpty(0).Max();
+        _scale = _historyMetric == "battery" ? 100 : InPercent ? PercentTop(peak) : NiceCeiling(peak);
         UpdateCompareText();
         if (_historyMetric == "fps")
         {
             _scale = Math.Max(30, _scale); // an idle scale of "1 FPS" says nothing
-            if (!samples.Any(x => Raw(x, "fps") >= 1))
+            if (!(app ?? samples).Any(x => Raw(x, "fps") >= 1))
             {
                 var none = Label(_historyApp == null ? "No frames recorded here. FPS is recorded for the app in front while it draws — a game you play."
                                                      : $"{_historyApp} drew no frames that were recorded here.", 12);
@@ -612,18 +713,19 @@ public partial class MainWindow
                 Place(c, none, (w - none.DesiredSize.Width) / 2, (top + bottom) / 2 - 10);
             }
         }
-        foreach (var (v, text) in new[] { (100.0, FormatValue(_scale)), (50.0, FormatValue(_scale / 2)), (0.0, InPercent ? "0%" : "0") })
+        // Argus' rows: the scale cut into 3–5 round steps, a faint line at each, the value on the left.
+        int rows = RowsFor(_scale);
+        for (int r = 0; r <= rows; r++)
         {
-            // Only the middle line, dashed: the top of the plot is 100% (or the scale's top) and its floor is 0.
-            if (v == 50)
+            double v = 100.0 * r / rows;
+            if (r > 0 && r < rows)
             {
-                var grid = new Line { X1 = 0, X2 = w, Y1 = Y(v), Y2 = Y(v), StrokeThickness = 1, Opacity = 0.18, StrokeDashArray = new DoubleCollection { 2, 4 } };
+                var grid = new Line { X1 = 0, X2 = w, Y1 = Y(v), Y2 = Y(v), StrokeThickness = 1, Opacity = 0.12 };
                 grid.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextSecondary");
                 c.Children.Add(grid);
             }
-            var label = Label(text, 9);
-            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Place(c, label, w - label.DesiredSize.Width - 6, Y(v) - (v == 100 ? -1 : 13));
+            var label = Label(r == 0 ? (InPercent ? "0%" : "0") : FormatValue(_scale * r / rows), 9);
+            Place(c, label, 6, Y(v) - (r == rows ? -1 : 13));
         }
 
         // Never more columns than recorded samples: zoomed to a minute, 3px columns would be 0.2 s wide and
@@ -649,13 +751,13 @@ public partial class MainWindow
         var metric = PlotOf();
         var peaks = Bucket(samples, metric, cols);
         // An app's line comes from the snapshots, 10 s apart: bridge across them, not just a skipped second.
-        int bridge = (int)((_historyApp != null && !_historyMinutely ? Math.Max(25, gapLimit) : gapLimit) / cols.Seconds);
+        int bridge = (int)(gapLimit / cols.Seconds);
         BridgeShortGaps(peaks, bridge);
         var accent = MetricColor();
         // Colour follows height: the theme accent at rest, its warning colour from ~70%, its bad colour near 100%.
         Color hot = ThemeColor("StatusBad", Hot), warm = ThemeColor("StatusWarn", Warm);
         // The top of an auto-scaled chart is just "the most in view", and a full battery is good news: no alarm colours.
-        if (!InPercent || _historyMetric == "battery") hot = warm = accent;
+        if (!InPercent || _historyMetric == "battery" || _scale < 100) hot = warm = accent;
         LinearGradientBrush Heat(byte hotA, byte warmA, byte restA, byte floorA) => new(new GradientStopCollection
         {
             new(Alpha(hot, hotA), 0), new(Alpha(warm, warmA), 0.3), new(Alpha(accent, restA), 0.5), new(Alpha(accent, floorA), 1),
@@ -682,6 +784,7 @@ public partial class MainWindow
             c.Children.Add(beforePath);
         }
         c.Children.Add(linePath);
+        if (app != null) DrawAppOverlay(c, app, cols, Y, bottom, gapLimit);
         (_chartPeaks, _chartWidth, _chartY, _chartCols) = (peaks, w, Y, cols);
         // The newest reading on screen gets a glowing dot, like the live graphs: where the line ends, it's "now".
         int lastCol = Array.FindLastIndex(peaks, v => !float.IsNaN(v));
@@ -701,9 +804,16 @@ public partial class MainWindow
             linePath.BeginAnimation(OpacityProperty, fade);
         }
 
-        DrawTemperatureBand(c, h - TempBand / 2 - 3, cols, bridge);
+        var temps = Bucket(_hist.System, _historyMetric is "gpu" or "fps" ? s => s.GpuTemp : s => s.CpuTemp, cols);
+        BridgeShortGaps(temps, bridge);
+        _chartTemps = temps; // the cursor card reads the temperature from here
+        bool tempMetric = _historyMetric is "cpu" or "gpu" && app == null;
+        HistoryTempToggle.Visibility = tempMetric ? Visibility.Visible : Visibility.Collapsed;
+        if (tempMetric && HistoryTempToggle.IsChecked == true) DrawTemperatureLine(c, temps, cols, top, bottom, rows, w);
         DrawLaunchBadges(c, X, w, bottom);
         DrawChanges(c, X, w, bottom);
+
+        ShowLatestIfIdle();
 
         // By the range on screen, not the saved setting: mid-drag the view is in the past while it says "follow now".
         if (DateTime.Now >= _historyFrom && DateTime.Now <= _historyTo.AddSeconds(30))
@@ -741,6 +851,41 @@ public partial class MainWindow
         else if (_pinnedUtc == null && _hoverX is double hx && c.IsMouseOver) PlaceCursor(hx, pinned: false);
 
         DrawAxis(w);
+        if (_pinnedUtc == null && _hist.System.Count > 0) ShowPillValues(_hist.System[^1]);
+    }
+
+    /// <summary>Argus' metric pills: each carries its reading at the inspected moment (the latest, until the cursor picks another).</summary>
+    private void ShowPillValues(SysSample s)
+    {
+        static string V(float v, string format) => float.IsNaN(v) ? "" : "   " + v.ToString(format);
+        HistoryMetricCpu.Content = "CPU" + V(s.Cpu, "0'%'");
+        HistoryMetricMem.Content = "Memory" + V(s.Mem, "0'%'");
+        HistoryMetricGpu.Content = "GPU" + V(s.Gpu, "0'%'");
+        HistoryMetricDisk.Content = "Disk" + V(s.DiskMBs, "0.#' MB/s'");
+        HistoryMetricNet.Content = "Network" + V(s.NetMbps, "0.#' Mbps'");
+        HistoryMetricPower.Content = "Power" + V(float.IsNaN(s.CpuWatts) ? s.GpuWatts : float.IsNaN(s.GpuWatts) ? s.CpuWatts : s.CpuWatts + s.GpuWatts, "0' W'");
+    }
+
+    /// <summary>
+    /// The chosen app over the PC's curve, the way Argus overlays a process: dashed, in a colour of its own, with a
+    /// faint fill under it, so its share of the whole is what stands out. Memory is drawn as its share of the
+    /// PC's RAM, on the same 0-100% scale as the PC's. Its line comes from the process snapshots, 10 s apart
+    /// (2 s in a spike), so it's bridged across them rather than broken at every missing second.
+    /// </summary>
+    private void DrawAppOverlay(Canvas c, List<SysSample> app, Columns cols, Func<double, double> y, double bottom, double gapLimit)
+    {
+        Func<SysSample, float> plot = _historyMetric == "mem"
+            ? (_memTotalMB > 0 ? s => (float)(s.Mem / _memTotalMB * 100 * 100 / _scale) : _ => float.NaN)
+            : PlotOf();
+        var values = Bucket(app, plot, cols);
+        BridgeShortGaps(values, (int)((_historyMinutely ? gapLimit : Math.Max(25, gapLimit)) / cols.Seconds));
+        var color = ThemeColor("StatusWarn", Warm);
+        c.Children.Add(new Path { Data = SmoothRuns(values, cols, y, baseline: bottom), Fill = new SolidColorBrush(Alpha(color, 0x30)), IsHitTestVisible = false });
+        c.Children.Add(new Path
+        {
+            Data = SmoothRuns(values, cols, y, baseline: null), Stroke = new SolidColorBrush(color), StrokeThickness = 1.8,
+            StrokeDashArray = new DoubleCollection { 3, 1.5 }, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false,
+        });
     }
 
     /// <summary>
@@ -749,6 +894,34 @@ public partial class MainWindow
     /// peak into a needle; a plateau shows it as a tower as wide as the time it covers, and can't overshoot.
     /// With a baseline it's closed down to it, as a fill.
     /// </summary>
+    /// <summary>
+    /// Argus' second line: the temperature over the same time, on an axis of its own on the right that shares the
+    /// left one's rows. As Argus sets it: from 30 °C (lower only if a reading is), up to the next ten above the
+    /// hottest plus 4°, never under 60 or over 110.
+    /// </summary>
+    private void DrawTemperatureLine(Canvas c, float[] temps, Columns cols, double top, double bottom, int rows, double w)
+    {
+        var known = temps.Where(v => !float.IsNaN(v) && v > 0).ToList();
+        string which = _historyMetric == "gpu" ? "GPU" : "CPU";
+        HistoryTempToggle.Content = known.Count == 0 ? $"— {which} temperature" : $"— {which} temperature  {temps.Last(v => !float.IsNaN(v)):0}°C";
+        if (known.Count == 0) return;
+        double lo = Math.Max(0, Math.Min(30, Math.Floor(known.Min()))), hi = Math.Clamp(Math.Ceiling((Math.Max(known.Max(), 50) + 4) / 10) * 10, 60, 110);
+        double Ty(double v) => bottom - Math.Clamp((v - lo) / (hi - lo), 0, 1) * (bottom - top);
+
+        var line = new Path { Data = SmoothRuns(temps, cols, Ty, baseline: null), StrokeThickness = 1.3, Opacity = 0.85, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
+        line.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "StatusWarn");
+        c.Children.Add(line);
+        for (int r = 0; r <= rows; r++)
+        {
+            double v = lo + (hi - lo) * r / rows;
+            var label = Label($"{v:0.#}°C", 9, "StatusWarn");
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Place(c, label, w - label.DesiredSize.Width - 6, Ty(v) - (r == rows ? -1 : 13));
+        }
+    }
+
+    private void HistoryTemp_Click(object sender, RoutedEventArgs e) => DrawHistory();
+
     private static StreamGeometry SmoothRuns(float[] values, Columns cols, Func<double, double> y, double? baseline)
     {
         var geometry = new StreamGeometry();
@@ -871,69 +1044,6 @@ public partial class MainWindow
         t.FontFamily = new FontFamily(IconFont);
         t.ToolTip = tip;
         return t;
-    }
-
-    /// <summary>A band under the chart whose thickness and colour follow the temperature (CPU, or GPU on the GPU view).</summary>
-    private void DrawTemperatureBand(Canvas c, double centerY, Columns cols, int bridge)
-    {
-        int buckets = cols.Count;
-        var temps = Bucket(_hist.System, _historyMetric is "gpu" or "fps" ? s => s.GpuTemp : s => s.CpuTemp, cols);
-        BridgeShortGaps(temps, bridge);
-        if (temps.All(float.IsNaN)) return;
-        _chartTemps = temps;
-        // Thickness in proportion to the temperature itself (100 °C = full height): a scale starting at 55 °C
-        // drew 73 °C ten times thicker than 42 °C, a difference that looked huge for one that isn't.
-        // The colour is what marks the hot stretches.
-        double Thick(float t) => Math.Clamp(t / 100 * (TempBand - 6), 3, TempBand - 6);
-        // Colour on a fixed scale, so a stretch keeps its colour however the view moves (relative to what's on
-        // screen, scrolling a hot stretch away lit up the rest): the theme's cool up to 60 °C, its warm by 78, its
-        // bad colour at 90. Alpha blends too, so a translucent cool lets normal temperatures recede.
-        (double At, Color Colour)[] scale =
-        {
-            (0, ThemeColor("TempCool", Cool)), (0.6, ThemeColor("TempWarm", Color.FromRgb(0xE9, 0x79, 0x5A))), (1, ThemeColor("StatusBad", Hot)),
-        };
-        Color Shade(float t)
-        {
-            double f = Math.Clamp((t - 60) / 30, 0, 1);
-            for (int s = 1; s < scale.Length; s++)
-                if (f <= scale[s].At)
-                {
-                    double g = (f - scale[s - 1].At) / (scale[s].At - scale[s - 1].At);
-                    Color a = scale[s - 1].Colour, b = scale[s].Colour;
-                    return Color.FromArgb((byte)(a.A + (b.A - a.A) * g), (byte)(a.R + (b.R - a.R) * g), (byte)(a.G + (b.G - a.G) * g), (byte)(a.B + (b.B - a.B) * g));
-                }
-            return scale[^1].Colour;
-        }
-
-        var geometry = new StreamGeometry();
-        var stops = new GradientStopCollection();
-        // The fill's gradient runs across the band's own bounds (Path brushes map to the geometry's box).
-        int firstCol = Array.FindIndex(temps, t => !float.IsNaN(t)), lastCol = Array.FindLastIndex(temps, t => !float.IsNaN(t));
-        double bandLeft = cols.Left(firstCol), bandWidth = Math.Max(1, cols.Left(lastCol + 1) - bandLeft);
-        using (var g = geometry.Open())
-        {
-            int i = 0;
-            while (i < buckets)
-            {
-                if (float.IsNaN(temps[i])) { i++; continue; }
-                int j = i;
-                while (j < buckets && !float.IsNaN(temps[j])) j++;
-                // One closed outline per recorded run, smooth along both edges: out along the top, back along the bottom.
-                var top = Enumerable.Range(i, j - i).Select(k => new Point(cols.Center(k), centerY - Thick(temps[k]) / 2)).ToList();
-                var bottom = Enumerable.Range(i, j - i).Reverse().Select(k => new Point(cols.Center(k), centerY + Thick(temps[k]) / 2)).ToList();
-                g.BeginFigure(new Point(cols.Left(i), centerY), true, true);
-                g.LineTo(top[0], false, true);
-                SmoothThrough(g, top);
-                g.LineTo(new Point(cols.Left(j), centerY), false, true);
-                g.LineTo(bottom[0], false, true);
-                SmoothThrough(g, bottom);
-                for (int k = i; k < j; k++) stops.Add(new GradientStop(Shade(temps[k]), (cols.Center(k) - bandLeft) / bandWidth)); // one stop per column: no blur
-                i = j;
-            }
-        }
-        var band = new Path { Data = geometry, Fill = new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 0)) };
-        band.ToolTip = _historyMetric == "gpu" ? "GPU temperature: thicker and warmer is hotter" : "CPU temperature: thicker and warmer is hotter";
-        c.Children.Add(band);
     }
 
     /// <summary>Numbered badges along the top: how many apps were opened there, grouped when they'd overlap.</summary>
@@ -1071,7 +1181,13 @@ public partial class MainWindow
     private void HistoryChart_MouseLeave(object sender, MouseEventArgs e)
     {
         _hoverX = null;
-        if (_pinnedUtc == null) HideCursor();
+        if (_pinnedUtc == null) { HideCursor(); ShowLatestIfIdle(); }
+    }
+
+    /// <summary>Off the chart and nothing pinned, the Moment table shows the newest apps in view, as Argus' "Latest processes".</summary>
+    private void ShowLatestIfIdle()
+    {
+        if (_hoverX == null && _pinnedUtc == null && _hist.Processes.Count > 0) ShowDetailsAt(_hist.Processes[^1].Time, pinned: false);
     }
 
     // Right button held: the chart is dragged along under the mouse, live, and the range is kept on release.
@@ -1287,7 +1403,10 @@ public partial class MainWindow
 
         string Val(float v, string u) => float.IsNaN(v) ? "—" : $"{v:0}{u}";
         if (_hist.System.Count > 0 && Nearest(_hist.System, time, s => s.Time) is var s && Math.Abs((s.Time - time).TotalSeconds) <= tolerance)
+        {
+            ShowPillValues(s);
             HistoryCursorTitle.Text = $"{prefix}{s.Time.ToLocalTime():ddd HH:mm:ss}{(_historyMinutely ? " (minute peak)" : "")} — CPU {Val(s.Cpu, "%")} · MEM {Val(s.Mem, "%")} · GPU {Val(s.Gpu, "%")} · {Val(s.CpuTemp, "°")} / {Val(s.GpuTemp, "°")}{suffix}";
+        }
         else
             HistoryCursorTitle.Text = $"{prefix}{time.ToLocalTime():ddd HH:mm:ss} — nothing recorded{suffix}";
 
@@ -1296,13 +1415,14 @@ public partial class MainWindow
         var shown = (_hist, apps is { Count: > 0 } ? apps[0].Time : default(DateTime?), ListMetric);
         if (Equals(shown, _detailsShown)) return;
         _detailsShown = shown;
-        HistoryCursorList.ItemsSource = apps?.OrderByDescending(MetricOf)
-            .Select(p => new OptionItem
-            {
-                Name = p.Name,
-                Description = FormatMB(p.RamMB) + (p.Gpu >= 1 ? $" · GPU {p.Gpu:0}%" : ""),
-                Note = ListMetric switch { "watts" => $"{WattsOf(p):0.0} W", "fps" when p.Fps >= 1 => $"{p.Fps:0} FPS", _ => $"{p.Cpu:0.0}% CPU" },
-            }).ToList();
+        var rows = apps?.OrderByDescending(MetricOf).Select(p => new HistoryAppRow
+        {
+            Name = p.Name, Cpu = p.Cpu, RamMB = p.RamMB, Gpu = p.Gpu, Watts = WattsOf(p),
+            Detail = (p.Instances > 1 ? $"  ×{p.Instances}" : "") + (p.Fps >= 1 ? $"  {p.Fps:0} FPS" : ""),
+            Trend = _rangeTrends.GetValueOrDefault(p.Name),
+        }).ToList();
+        if (rows != null) HistoryAppRow.SetHeat(rows);
+        HistoryCursorList.ItemsSource = rows;
     }
 
     private float MetricOf(ProcSample p) => ListMetric switch { "mem" => p.RamMB, "gpu" => p.Gpu, "watts" => WattsOf(p), "fps" => float.IsNaN(p.Fps) ? 0 : p.Fps, _ => p.Cpu };
@@ -1382,12 +1502,11 @@ public partial class MainWindow
         if (apps == null) { rows.Children.Add(CardRow("No apps recorded near this moment", "", secondary: true)); return; }
         if (_historyApp != null)
         {
+            // The overlaid app first, then the rest as usual: its part of the PC's total beside the others'.
             var p = apps.Find(x => string.Equals(x.Name, _historyApp, StringComparison.OrdinalIgnoreCase));
-            if (p.Name == null) { rows.Children.Add(CardRow($"{_historyApp} was idle or not running", "", secondary: true)); return; }
-            rows.Children.Add(CardRow("CPU", $"{p.Cpu:0.0}%"));
-            rows.Children.Add(CardRow("Memory", FormatMB(p.RamMB)));
-            rows.Children.Add(CardRow("GPU", $"{p.Gpu:0.0}%"));
-            return;
+            rows.Children.Add(p.Name == null
+                ? CardRow($"┄ {_historyApp}", "idle or not running", secondary: true, bottom: 4)
+                : CardRow($"┄ {_historyApp}", _historyMetric == "fps" ? $"{p.Fps:0} FPS" : $"{p.Cpu:0.0}% · {FormatMB(p.RamMB)}" + (p.Gpu >= 0.1 ? $" · GPU {p.Gpu:0.0}%" : ""), bold: true, bottom: 4));
         }
         if (SystemOnlyMetric)
         {
@@ -1717,11 +1836,12 @@ public partial class MainWindow
     /// <summary>A row in the lists under the chart was clicked: chart that one app (its CPU, memory or GPU).</summary>
     private void HistoryApp_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: OptionItem { Name: { } app } } || app.Length == 0) return;
+        string? app = (sender as FrameworkElement)?.DataContext switch { HistoryAppRow r => r.Name, OptionItem i => i.Name, _ => null };
+        if (string.IsNullOrEmpty(app)) return;
         _historyApp = app;
         if (SystemOnlyMetric) HistoryMetricCpu.IsChecked = true; // per app, only CPU, memory and GPU were recorded
         HistoryMetricDisk.IsEnabled = HistoryMetricNet.IsEnabled = HistoryMetricPower.IsEnabled = HistoryMetricFan.IsEnabled = HistoryMetricBattery.IsEnabled = false;
-        HistoryAppChip.Content = $"{app}  ✕";
+        HistoryAppChip.Content = $"┄ {app}  ✕";
         HistoryAppChip.Visibility = Visibility.Visible;
         _animateChart = true;
         DrawHistory();

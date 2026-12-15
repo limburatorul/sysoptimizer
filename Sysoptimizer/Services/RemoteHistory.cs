@@ -145,7 +145,7 @@ public sealed record RemoteCommand(string Action, string? Target, byte[]? File, 
             "receive-file" when PlainFileName(target) != null && file != null && args.Length == 0 => new(action, target, file, ""),
             "install-url" when IsHttpsLink(target) && file == null => new(action, target, null, args),
             "kill" when IsProcessName(target) && file == null => new(action, target, null, ""),
-            "startup-enable" or "startup-disable" or "service-enable" or "service-disable" when IsName(target) && file == null => new(action, target, null, ""),
+            "startup-enable" or "startup-disable" or "service-enable" or "service-disable" or "service-start" or "service-stop" or "service-restart" when IsName(target) && file == null => new(action, target, null, ""),
             "upgrade-all" or "cleanup" or "restart" or "shutdown" or "update-app" when target == null && file == null => new(action, null, null, ""),
             _ => null,
         };
@@ -546,7 +546,7 @@ public sealed class RemoteHistory
         return (lines.ElementAtOrDefault(2) ?? "", (lines.ElementAtOrDefault(3) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(WakeOnLan.IsMac).ToArray());
     }
 
-    /// <summary>One of the app's lists on that PC — "startup", "services" or "boots" — as JSON.</summary>
+    /// <summary>One of the app's lists on that PC — "startup", "services", "boots" or "connections" — as JSON.</summary>
     public string List(string name) => Get(name);
 
     public DateTime? OldestDay()

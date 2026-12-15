@@ -17,10 +17,10 @@ namespace Sysoptimizer;
 public partial class MainWindow : Window
 {
     private readonly ObservableCollection<OptionItem> _cleanupItems = new();
-    private readonly ObservableCollection<OptionItem> _serviceItems = new();
+    private List<ServiceRow> _serviceRows = new();
     private readonly ObservableCollection<OptionItem> _tweakItems = new();
     private readonly ObservableCollection<OptionItem> _appItems = new();
-    private readonly ObservableCollection<OptionItem> _startupItems = new();
+    private List<StartupRow> _startupRows = new();
     private readonly ObservableCollection<OptionItem> _bloatwareItems = new();
     private readonly ObservableCollection<DuplicateGroupView> _duplicateGroups = new();
     private readonly ObservableCollection<OptionItem> _largeFileItems = new();
@@ -34,74 +34,29 @@ public partial class MainWindow : Window
     }
 
     private ResourceMonitor? _resourceMonitor;
-    private DispatcherTimer? _resourceTimer;
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(60) }; // first check 3 s after start, then hourly
     private UpdateDialog? _updateDialog;
     private string? _updateNotified;
-    private readonly Queue<(DateTime Time, double Value)> _cpuHistory = new();
-    private readonly Queue<(DateTime Time, double Value)> _memHistory = new();
-    private readonly Queue<(DateTime Time, double Value)> _gpuHistory = new();
-    private readonly List<Queue<(DateTime Time, double Value)>> _cpuThreadHistory = new();
-    private readonly List<System.Windows.Controls.TextBlock> _cpuThreadTexts = new();
-    private int _historyWindowSeconds = 60;
-    private const int MaxHistorySeconds = 300;
-
-    private readonly Dictionary<string, MetricCard> _diskCards = new();
-    private readonly Dictionary<string, MetricCard> _netCards = new();
-
-    private class GraphBinding
-    {
-        public required FrameworkElement Container;
-        public required System.Windows.Shapes.Path Line;
-        public required System.Windows.Shapes.Path Fill;
-        public required Queue<(DateTime Time, double Value)> History;
-        public required bool AutoScale;
-        public bool ShowAxis = true;
-        public double AxisTopInset; // keeps the top label off the card's rounded top edge
-        public double DisplayValue = double.NaN; // eased towards the latest real sample — see DrawSparkline
-        // Subtle horizontal gridlines with their value to the left, built lazily on first draw — see UpdateAxisGridlines.
-        public System.Windows.Shapes.Line[]? GridLines;
-        public System.Windows.Controls.TextBlock[]? GridLabels;
-        public System.Windows.Shapes.Ellipse? Dot;           // the live end of the curve
-        public LinearGradientBrush? FadeIn;                    // softens where the recorded data begins
-    }
-    private static readonly double[] AxisFractions = { 0.0, 0.5, 1.0 }; // fraction of card height, top to bottom
-    private readonly List<GraphBinding> _liveGraphs = new();
-    private DateTime _lastRender = DateTime.MinValue;
-
     public MainWindow()
     {
         InitializeComponent();
         AboutVersionText.Text = $"Version {Updater.Current}";
         SourceInitialized += (_, _) => WindowGlass.EnableAcrylic(this);
-        Closed += (_, _) => { _resourceTimer?.Stop(); _resourceMonitor?.Dispose(); CompositionTarget.Rendering -= OnRendering; ThemeManager.ThemeChanged -= OnThemeChanged; _updateTimer.Stop(); };
+        Closed += (_, _) => { _resourceMonitor?.Dispose(); ThemeManager.ThemeChanged -= OnThemeChanged; _updateTimer.Stop(); };
         ThemeManager.ThemeChanged += OnThemeChanged;
         InitThemePicker();
 
-        _liveGraphs.Add(new GraphBinding { Container = CpuGraphGrid, Line = CpuSparkline, Fill = CpuAreaFill, History = _cpuHistory, AutoScale = false, AxisTopInset = 6 });
-        _liveGraphs.Add(new GraphBinding { Container = MemGraphGrid, Line = MemSparkline, Fill = MemAreaFill, History = _memHistory, AutoScale = false, AxisTopInset = 6 });
-        _liveGraphs.Add(new GraphBinding { Container = GpuGraphGrid, Line = GpuSparkline, Fill = GpuAreaFill, History = _gpuHistory, AutoScale = false, AxisTopInset = 6 });
-        // The live graphs redraw every frame — but only while one can be seen: subscribed, Rendering keeps WPF
-        // drawing 60 frames a second even with the window hidden in the tray, where it lives most of the day.
-        IsVisibleChanged += (_, _) => UpdateRenderingHook();
-        StateChanged += (_, _) => UpdateRenderingHook();
-        Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs) { UpdateRenderingHook(); if (Tabs.SelectedItem == AboutTab) RefreshWorksWith(); } };
+        Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedItem == AboutTab) RefreshWorksWith(); };
 
-        ApplyRoundedClip(CpuCardBorder);
-        ApplyRoundedClip(MemCardBorder);
-        ApplyRoundedClip(GpuCardBorder);
         ApplyRoundedClip(HistoryChartBorder);
         ApplyRoundedClip(HistoryNavigatorBorder);
-        CpuThreadsGrid.SizeChanged += (_, e) => { if (e.WidthChanged) LayoutCpuThreads(); };
-
+        InitPerformance();
         InitMonitoring();
         StartResourceMonitor();
 
         CleanupList.ItemsSource = _cleanupItems;
-        ServicesList.ItemsSource = _serviceItems;
         TweaksList.ItemsSource = _tweakItems;
         AppsList.ItemsSource = _appItems;
-        StartupList.ItemsSource = _startupItems;
         // Both pages follow the PC being shown, and are read afresh each time they open.
         StartupList.IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) _ = LoadStartup(); };
         ServicesList.IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) _ = LoadServices(); };
@@ -110,17 +65,11 @@ public partial class MainWindow : Window
         foreach (var t in CleanupService.Targets)
             _cleanupItems.Add(new OptionItem { Name = t.Name, Description = t.Description, Tag = t.Path });
 
-        foreach (var s in ServiceManager.KnownServices)
-            _serviceItems.Add(new OptionItem { Name = s.Name, Description = s.Description, Note = "Checking...", Tag = s.Key });
-
         foreach (var t in _tweaks)
             _tweakItems.Add(new OptionItem { Name = t.Name, Description = t.Description, Note = t.IsApplied() ? "Applied" : "", Tag = t });
 
         foreach (var a in WingetService.PopularApps)
             _appItems.Add(new OptionItem { Name = a.Name, Tag = a.Id });
-
-        foreach (var item in StartupService.GetItems())
-            _startupItems.Add(new OptionItem { Name = item.Name, Description = item.Command, Note = item.Location == "Disabled" ? "Disabled" : "Enabled", Tag = item });
 
         foreach (var (name, package) in BloatwareService.KnownBloat)
             _bloatwareItems.Add(new OptionItem { Name = name, Note = "Checking...", Tag = package });
@@ -162,14 +111,9 @@ public partial class MainWindow : Window
     // is on screen, in parallel, so a slow machine sees the app at once and the notes fill in.
     private async Task LoadStatusesAsync()
     {
-        var services = Task.Run(() => _serviceItems.Select(i => ServiceManager.GetStatus((string)i.Tag!)).ToList());
         var bloat = Task.Run(BloatwareService.GetInstalledPackages);
         var winget = Task.Run(WingetService.IsWingetAvailable);
         var health = RefreshHealth();
-
-        var statuses = await services;
-        for (int i = 0; i < statuses.Count; i++) _serviceItems[i].Note = statuses[i];
-        ServicesList.Items.Refresh();
 
         var installed = await bloat;
         foreach (var item in _bloatwareItems) item.Note = installed.Contains((string)item.Tag!) ? "" : "Not installed";
@@ -326,60 +270,31 @@ public partial class MainWindow : Window
 
     private async void StartResourceMonitor()
     {
-        // Setting up the counters takes half a second (and waits for PDH's first tick): off the UI thread,
-        // so the window is on screen at once and the graphs start a moment later.
+        // Setting up the counters takes a moment: off the UI thread, so the window is on screen at once and the
+        // graphs start a moment later. From then on the monitor samples on its own thread and posts each reading here.
         try { _resourceMonitor = await Task.Run(() => new ResourceMonitor()); }
         catch (Exception ex) { Log($"Resource monitor unavailable — {ex.Message}"); return; }
-
-        _resourceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _resourceTimer.Tick += async (_, _) => await UpdateResources();
-        _resourceTimer.Start();
-        _ = UpdateResources();
-    }
-
-    private bool _sampling;
-
-    private async Task UpdateResources()
-    {
-        // The timer ticks every second regardless; a slow sample (gateway pings) must not overlap the next
-        // one — PDH and the sensor library aren't thread-safe, and the history would get double rows.
-        if (_sampling) return;
-        _sampling = true;
-        try { await UpdateResourcesCore(); }
-        finally { _sampling = false; }
+        ProcessesList.IsVisibleChanged += (_, _) => _resourceMonitor.WantProcesses = ProcessesList.IsVisible;
+        _resourceMonitor.WantProcesses = ProcessesList.IsVisible;
+        _resourceMonitor.Start(snap =>
+        {
+            if (_server != null) _liveJson = JsonSerializer.SerializeToUtf8Bytes(snap, LiveJson); // for /live, off the UI thread
+            Dispatcher.BeginInvoke(() => OnSample(snap));
+        });
     }
 
     private static string Temp(double c) => double.IsNaN(c) ? "" : $" · {c:0}°C";
 
-    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
-    [DllImport("kernel32.dll")] private static extern bool SetThreadPriority(IntPtr thread, int priority);
-    private const int THREAD_PRIORITY_TIME_CRITICAL = 15; // .NET's ThreadPriority stops at Highest
-
-    private async Task UpdateResourcesCore()
+    private void OnSample(ResourceSnapshot snap)
     {
-        // Sample() pings each adapter's gateway, which can take up to ~300ms per NIC — keep that off the UI thread.
-        // The sample runs at the top non-realtime thread priority: with every core busy (a stress test, a game)
-        // the sensor library — which hops onto each core in turn to read it — otherwise queued behind the load
-        // on all of them, a sample took 5-10 s, and nothing was recorded until the load stopped. Highest wasn't
-        // enough against a load running at High priority. It's a few milliseconds a second.
-        var snap = await Task.Run(() =>
-        {
-            var thread = Thread.CurrentThread;
-            var previous = thread.Priority;
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-            try { return _resourceMonitor!.Sample(); }
-            finally { thread.Priority = previous; }
-        });
-
-        if (_server != null) _liveJson = JsonSerializer.SerializeToUtf8Bytes(snap, LiveJson);
         _localSnap = snap;
-        if (_source == null) ShowSnapshot(snap);
+        if (_source == null) { if (!_livePaused) ShowSnapshot(snap); }
         else
         {
             if (!_livePolling) _ = PollRemote(_source);
             if (!_procsPolling && ProcessesList.IsVisible) _ = PollRemoteProcesses(_source);
         }
-        await OnResourceTick(snap); // this PC's own reading is always the one recorded and checked for alerts
+        OnResourceTick(snap); // this PC's own reading is always the one recorded and checked for alerts
     }
 
     private static readonly JsonSerializerOptions LiveJson = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals }; // NaN = unknown temperature
@@ -393,11 +308,11 @@ public partial class MainWindow : Window
         try
         {
             var json = await Task.Run(source.Live);
-            if (source == _source && JsonSerializer.Deserialize<ResourceSnapshot>(json, LiveJson) is { } remote) ShowSnapshot(remote);
+            if (source == _source && !_livePaused && JsonSerializer.Deserialize<ResourceSnapshot>(json, LiveJson) is { } remote) ShowSnapshot(remote);
         }
         catch (Exception ex) when (ex is RemoteHistoryException or JsonException)
         {
-            if (source == _source) CpuDetailText.Text = $"{source.Name}: {ex.Message}";
+            if (source == _source) _cpu.ItemValue.Text = $"{source.Name}: {ex.Message}";
         }
         finally { _livePolling = false; }
     }
@@ -422,7 +337,6 @@ public partial class MainWindow : Window
         finally { _procsPolling = false; }
     }
 
-    /// <summary>A reading onto the Resources, Disks and Network tabs — this PC's, or the one being watched.</summary>
     private string _driveHealthShown = "";
 
     /// <summary>The drives' health on the Disks tab — rebuilt only when something in it changed.</summary>
@@ -471,342 +385,6 @@ public partial class MainWindow : Window
         : d.TempC >= d.WarnTempC ? ("Running hot", "warn")
         : ("Healthy", "ok");
 
-    private void ShowSnapshot(ResourceSnapshot snap)
-    {
-        ShowDriveHealth(snap.DriveHealth);
-        ShowPeripherals(snap.Peripherals);
-        CpuPercentText.Text = $"{snap.CpuPercent:0}%";
-        CpuDetailText.Text = string.Join(" · ", new[]
-        {
-            snap.CpuFrequencyGHz > 0 ? $"{snap.CpuFrequencyGHz:0.00} GHz" : null,
-            double.IsNaN(snap.CpuTempC) ? null : $"{snap.CpuTempC:0}°C",
-            double.IsNaN(snap.CpuWatts) ? null : $"{snap.CpuWatts:0} W",
-            Fan(snap, gpu: false),
-            $"Up {FormatUptime(snap.UptimeSeconds)}",
-        }.Where(s => s != null));
-        PushHistory(_cpuHistory, snap.CpuPercent);
-        for (int i = 0; i < snap.CpuThreads.Count; i++)
-        {
-            if (i == _cpuThreadHistory.Count) AddCpuThreadGraph();
-            PushHistory(_cpuThreadHistory[i], snap.CpuThreads[i]);
-            _cpuThreadTexts[i].Text = $"{snap.CpuThreads[i]:0}%";
-        }
-
-        MemPercentText.Text = $"{snap.MemPercent:0}%";
-        MemDetailText.Text = $"{snap.MemUsedGB:0.#} / {snap.MemTotalGB:0.#} GB";
-        PushHistory(_memHistory, snap.MemPercent);
-
-        if (snap.GpuAvailable)
-        {
-            GpuPercentText.Text = $"{snap.GpuPercent:0}%";
-            GpuDetailText.Text = $"{snap.GpuMemUsedGB:0.#} GB VRAM{Temp(snap.GpuTempC)}" + (double.IsNaN(snap.GpuWatts) ? "" : $" · {snap.GpuWatts:0} W")
-                + (Fan(snap, gpu: true) is { } gpuFan ? $" · {gpuFan}" : "") + (double.IsNaN(snap.Fps) ? "" : $" · {snap.Fps:0} FPS in {snap.FpsApp}");
-            PushHistory(_gpuHistory, snap.GpuPercent);
-        }
-
-        ShowPower(snap);
-
-        foreach (var d in snap.Disks)
-        {
-            var card = GetOrCreateCard(_diskCards, DiskCardsHost, d.Name, "Speed (MB/s)", "Latency (ms)");
-            card.SpeedValueText.Text = $"R {d.ReadMBs:0.#} / W {d.WriteMBs:0.#} MB/s";
-            card.LatencyValueText.Text = $"{d.LatencyMs:0.#} ms · {d.ActivePercent:0}% active";
-            PushHistory(card.SpeedHistory, d.ReadMBs + d.WriteMBs);
-            PushHistory(card.LatencyHistory, d.LatencyMs);
-        }
-
-        foreach (var n in snap.Nets)
-        {
-            var card = GetOrCreateCard(_netCards, NetCardsHost, n.Name, "Speed (Mbps)", "Latency (ms)");
-            card.SpeedValueText.Text = $"↓ {n.DownMbps:0.#} / ↑ {n.UpMbps:0.#} Mbps" + (n.LinkSpeedMbps > 0 ? $" · {n.LinkSpeedMbps:0} link" : "");
-            card.LatencyValueText.Text = n.LatencyAvailable ? $"{n.LatencyMs:0} ms" : "n/a";
-            PushHistory(card.SpeedHistory, n.DownMbps + n.UpMbps);
-            if (n.LatencyAvailable) PushHistory(card.LatencyHistory, n.LatencyMs);
-        }
-    }
-
-    /// <summary>The fastest fan of the graphics card, or of the rest of the PC, as "fan 1,200 RPM"; null when none spins.</summary>
-    private static string? Fan(ResourceSnapshot snap, bool gpu) =>
-        snap.Fans.Where(f => f.Name.Contains("GPU", StringComparison.OrdinalIgnoreCase) == gpu && f.Rpm > 0).Select(f => f.Rpm).DefaultIfEmpty().Max() is > 0 and var rpm
-            ? $"fan {rpm:N0} RPM" : null;
-
-    private bool _hasBattery;
-
-    /// <summary>The battery on a laptop, beside "Show last" (the CPU and GPU lines carry the watts and fans).</summary>
-    private void ShowPower(ResourceSnapshot snap)
-    {
-        _hasBattery = snap.Battery != null;
-        if (_historyApp == null) HistoryMetricBattery.IsEnabled = _hasBattery;
-        BatteryText.Visibility = _hasBattery ? Visibility.Visible : Visibility.Collapsed;
-        if (snap.Battery is { } b)
-            BatteryText.Text = $"Battery {b.Percent:0}% · " + (b.Charging ? "charging" : b.PluggedIn ? "plugged in" : "on battery")
-                + (double.IsNaN(b.Watts) ? "" : $" · {b.Watts:0.#} W")
-                + (!b.PluggedIn && !double.IsNaN(b.MinutesLeft) ? $" · {(int)(b.MinutesLeft / 60)} h {(int)(b.MinutesLeft % 60)} min left" : "");
-    }
-
-    /// <summary>Switching PCs: the live graphs and the per-disk / per-adapter cards start over for the new one.</summary>
-    private void ResetLiveGraphs()
-    {
-        foreach (var q in new[] { _cpuHistory, _memHistory, _gpuHistory }) q.Clear();
-        _liveGraphs.RemoveAll(g => g.Container != CpuGraphGrid && g.Container != MemGraphGrid && g.Container != GpuGraphGrid);
-        _cpuThreadHistory.Clear();
-        _cpuThreadTexts.Clear();
-        CpuThreadsGrid.Children.Clear();
-        _diskCards.Clear();
-        _netCards.Clear();
-        DiskCardsHost.Items.Clear();
-        NetCardsHost.Items.Clear();
-    }
-
-    // Always sampled, so ticking "Per thread" shows the full history straight away. No glow on these:
-    // an Effect per mini graph, re-rendered every frame, costs far more than the curves themselves.
-    private void AddCpuThreadGraph()
-    {
-        var (graph, line, fill) = MetricCard.BuildGraph("AccentCpu", "AreaFillCpu", glowKey: null);
-        graph.Margin = new Thickness(0, 20, 0, 0); // below the header, so the curve never runs through the text
-        var history = new Queue<(DateTime Time, double Value)>();
-        _cpuThreadHistory.Add(history);
-
-        var name = new System.Windows.Controls.TextBlock { Text = $"CPU {_cpuThreadHistory.Count - 1}", FontSize = 10 };
-        name.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextSecondary");
-        var value = new System.Windows.Controls.TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold };
-        _cpuThreadTexts.Add(value);
-        var header = new System.Windows.Controls.DockPanel { Margin = new Thickness(6, 3, 6, 0), VerticalAlignment = VerticalAlignment.Top };
-        System.Windows.Controls.DockPanel.SetDock(value, System.Windows.Controls.Dock.Right);
-        header.Children.Add(value);
-        header.Children.Add(name);
-
-        var content = new System.Windows.Controls.Grid();
-        content.Children.Add(graph);
-        content.Children.Add(header);
-        var cell = new System.Windows.Controls.Border { Child = content, Height = 76, Margin = new Thickness(3), BorderThickness = new Thickness(1), ClipToBounds = true };
-        cell.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "Border");
-        cell.SetResourceReference(System.Windows.Controls.Border.CornerRadiusProperty, "ControlRadius");
-        CpuThreadsGrid.Children.Add(cell);
-        LayoutCpuThreads();
-        _liveGraphs.Add(new GraphBinding { Container = graph, Line = line, Fill = fill, History = history, AutoScale = false, ShowAxis = false });
-    }
-
-    private void LayoutCpuThreads() =>
-        CpuThreadsGrid.Columns = ThreadColumns(CpuThreadsGrid.Children.Count, (int)(CpuThreadsGrid.ActualWidth / 150));
-
-    /// <summary>
-    /// As many ~150px cells per row as fit, but only a count that divides the threads evenly, so every row
-    /// is full (8 → 4×2, not 6+2). When nothing divides well (a prime count), balance the rows instead.
-    /// </summary>
-    internal static int ThreadColumns(int threads, int fit)
-    {
-        if (threads <= 0) return 1;
-        int maxCols = Math.Clamp(fit, 1, threads);
-        int cols = Enumerable.Range(1, maxCols).Last(c => threads % c == 0);
-        if (cols * 2 > maxCols) return cols;
-        int rows = (threads + maxCols - 1) / maxCols;
-        return (threads + rows - 1) / rows;
-    }
-
-    private void CpuPerThread_Changed(object sender, RoutedEventArgs e)
-    {
-        bool perThread = CpuPerThreadCheck.IsChecked == true;
-        CpuThreadsGrid.Visibility = perThread ? Visibility.Visible : Visibility.Collapsed;
-        CpuSparkline.Visibility = CpuAreaFill.Visibility = perThread ? Visibility.Collapsed : Visibility.Visible;
-        CpuCardBorder.Height = perThread ? double.NaN : 150;
-    }
-
-    /// <summary>Disks and network adapters are discovered at runtime, so their cards are built lazily on first sight.</summary>
-    private MetricCard GetOrCreateCard(Dictionary<string, MetricCard> cards, System.Windows.Controls.ItemsControl host, string name, string speedLabel, string latencyLabel)
-    {
-        if (cards.TryGetValue(name, out var existing)) return existing;
-
-        var card = MetricCard.Build(name, speedLabel, latencyLabel);
-        cards[name] = card;
-        host.Items.Add(card.Root);
-        _liveGraphs.Add(new GraphBinding { Container = card.SpeedGraph, Line = card.SpeedLine, Fill = card.SpeedFill, History = card.SpeedHistory, AutoScale = true });
-        _liveGraphs.Add(new GraphBinding { Container = card.LatencyGraph, Line = card.LatencyLine, Fill = card.LatencyFill, History = card.LatencyHistory, AutoScale = true });
-        return card;
-    }
-
-    private void DurationPill_Checked(object sender, RoutedEventArgs e)
-    {
-        if (int.TryParse((string)((System.Windows.Controls.RadioButton)sender).Tag, out int seconds))
-            _historyWindowSeconds = seconds; // the render loop picks this up on its next frame
-
-    }
-
-    private static void PushHistory(Queue<(DateTime Time, double Value)> history, double value)
-    {
-        var now = DateTime.UtcNow;
-        history.Enqueue((now, value));
-        while (history.Count > 0 && (now - history.Peek().Time).TotalSeconds > MaxHistorySeconds + 5) history.Dequeue(); // +5: the 5m view still needs its off-screen sample
-    }
-
-    /// <summary>
-    /// Redraws every graph once per composed frame (vsync-paced, typically 60fps) instead of once per
-    /// data sample. The x-axis is real elapsed time, not sample index, so the whole curve keeps scrolling
-    /// smoothly between the once-a-second samples instead of jumping. Throttled to ~30fps in case the
-    /// display composes faster than that.
-    /// </summary>
-    private bool _renderingHooked;
-
-    private void UpdateRenderingHook()
-    {
-        bool wanted = IsVisible && WindowState != WindowState.Minimized
-                      && Tabs.SelectedItem is System.Windows.Controls.TabItem { Header: "Overview" or "Hardware" };
-        if (wanted == _renderingHooked) return;
-        _renderingHooked = wanted;
-        if (wanted) CompositionTarget.Rendering += OnRendering;
-        else CompositionTarget.Rendering -= OnRendering;
-    }
-
-    private void OnRendering(object? sender, EventArgs e)
-    {
-        var now = DateTime.UtcNow;
-        if ((now - _lastRender).TotalMilliseconds < 33) return; // ~30fps: plenty fluid, a fraction of the cost of 60
-        _lastRender = now;
-        foreach (var g in _liveGraphs)
-        {
-            if (!g.Container.IsVisible) continue; // WPF only keeps the active tab's content in the visual tree
-            DrawSparkline(g, now);
-        }
-    }
-
-    /// <summary>
-    /// Smooth, non-overshooting curve — vezi vault Shelf/Grafice si dashboard: each segment is a cubic
-    /// Bezier whose control points sit at the segment's horizontal midpoint but keep their own endpoint's
-    /// height, so the curve stays flat at every sample and can never travel outside the two points it joins
-    /// (unlike a Catmull-Rom spline, which dips past low points). The area fill reuses the same curve,
-    /// closed down to the baseline, like the "Played per day" chart it's modelled on.
-    /// </summary>
-    private void DrawSparkline(GraphBinding g, DateTime now)
-    {
-        var (container, line, fill, history, autoScale) = (g.Container, g.Line, g.Fill, g.History, g.AutoScale);
-        // "Per thread" hides the main CPU sparkline/fill in favor of the per-core mini graphs, but leaves
-        // CpuGraphGrid itself visible (it also hosts the thread grid) — without this, the hidden card's own
-        // axis gridlines kept repositioning off the height of the ever-growing thread grid beneath them.
-        if (line.Visibility != Visibility.Visible)
-        {
-            if (g.GridLines != null)
-                foreach (var el in g.GridLines.Cast<UIElement>().Concat(g.GridLabels!)) el.Visibility = Visibility.Collapsed;
-            if (g.Dot != null) g.Dot.Visibility = Visibility.Collapsed;
-            return;
-        }
-        double width = container.ActualWidth > 0 ? container.ActualWidth : 220;
-        double height = container.ActualHeight > 0 ? container.ActualHeight : 122;
-
-        var windowStart = now.AddSeconds(-_historyWindowSeconds);
-        // Keep one sample past the left edge so the oldest segment slides out under the card's clip
-        // instead of vanishing the moment its start point crosses x=0.
-        var points = history.ToList();
-        int first = points.FindIndex(s => s.Time >= windowStart);
-        if (first < 0) { line.Data = null; fill.Data = null; if (g.Dot != null) g.Dot.Visibility = Visibility.Collapsed; return; }
-        points.RemoveRange(0, Math.Max(0, first - 1));
-
-        // Ease the newest value in instead of snapping to it the instant a sample lands — a fresh sample
-        // is otherwise a hard vertex appearing mid-frame, which reads as a jump right where the eye is.
-        double latestReal = points[^1].Value;
-        g.DisplayValue = double.IsNaN(g.DisplayValue) ? latestReal : g.DisplayValue + (latestReal - g.DisplayValue) * 0.2;
-        points[^1] = (points[^1].Time, g.DisplayValue);
-
-        // Extend the eased value up to "now" every frame, so the right edge stays live and only the
-        // left edge (data aging out of the window) visibly scrolls — the actual source of the motion.
-        if (points[^1].Time < now) points.Add((now, g.DisplayValue));
-        if (points.Count < 2) { line.Data = null; fill.Data = null; return; }
-
-        // CPU/Memory/GPU are already 0-100%; disk/network metrics (MB/s, Mbps, ms) have no fixed
-        // ceiling, so scale those to the window's own peak instead of clamping to a percentage.
-        double max = autoScale ? Math.Max(1, points.Max(p => p.Value)) : 100;
-        if (g.ShowAxis) UpdateAxisGridlines(g, width, height, max, autoScale, g.AxisTopInset);
-        // The live end stops short of the right edge, so its dot shows whole instead of cut in half.
-        double right = g.ShowAxis ? width - LiveDotSize : width;
-        double XOf(DateTime t) => right * (1 - (now - t).TotalSeconds / _historyWindowSeconds);
-        double YOf(double v) => height - Math.Clamp(v, 0, max) / max * height;
-
-        var figure = new PathFigure { StartPoint = new Point(XOf(points[0].Time), YOf(points[0].Value)) };
-        for (int i = 0; i < points.Count - 1; i++)
-        {
-            var p0 = new Point(XOf(points[i].Time), YOf(points[i].Value));
-            var p1 = new Point(XOf(points[i + 1].Time), YOf(points[i + 1].Value));
-            double midX = (p0.X + p1.X) / 2;
-            figure.Segments.Add(new BezierSegment(new Point(midX, p0.Y), new Point(midX, p1.Y), p1, true));
-        }
-
-        var lineGeometry = new PathGeometry();
-        lineGeometry.Figures.Add(figure);
-        line.Data = lineGeometry;
-
-        // Close straight down from the last point and back up under the first — never to the card's own
-        // corners. When there isn't yet enough history to fill the window (just after launch, or a few
-        // minutes in on the 5-minute view), the real data doesn't reach x=0, and closing to the literal
-        // corner instead of under the first point drew a diagonal cutting clean across the card.
-        var areaFigure = figure.Clone();
-        areaFigure.Segments.Add(new LineSegment(new Point(right, height), true)); // last point's X is always "now"
-        areaFigure.Segments.Add(new LineSegment(new Point(figure.StartPoint.X, height), true));
-        areaFigure.IsClosed = true;
-        var areaGeometry = new PathGeometry();
-        areaGeometry.Figures.Add(areaFigure);
-        fill.Data = areaGeometry;
-
-        // Where the recording begins mid-card (just after launch, or on a longer window) the curve and its
-        // fill rise out of nothing over a few dozen pixels instead of starting at a hard vertical wall. Once
-        // the data reaches the left edge there's no wall, and no fade: on a tall fill it would read as a band.
-        double fadeStart = figure.StartPoint.X;
-        if (g.FadeIn == null)
-        {
-            g.FadeIn = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute };
-            g.FadeIn.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
-            g.FadeIn.GradientStops.Add(new GradientStop(Colors.Black, 1));
-        }
-        line.OpacityMask = fill.OpacityMask = fadeStart > 1 ? g.FadeIn : null;
-        g.FadeIn.StartPoint = new Point(fadeStart, 0);
-        g.FadeIn.EndPoint = new Point(fadeStart + 36, 0);
-
-        if (!g.ShowAxis) return; // the per-thread minis stay plain
-        if (g.Dot == null)
-        {
-            g.Dot = new System.Windows.Shapes.Ellipse { Width = LiveDotSize, Height = LiveDotSize, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
-            g.Dot.SetBinding(System.Windows.Shapes.Shape.FillProperty, new System.Windows.Data.Binding(nameof(line.Stroke)) { Source = line });
-            g.Dot.SetBinding(UIElement.EffectProperty, new System.Windows.Data.Binding(nameof(line.Effect)) { Source = line });
-            ((System.Windows.Controls.Panel)container).Children.Add(g.Dot);
-        }
-        g.Dot.Visibility = Visibility.Visible;
-        g.Dot.Margin = new Thickness(right - LiveDotSize / 2, YOf(g.DisplayValue) - LiveDotSize / 2, 0, 0);
-    }
-
-    private const double LiveDotSize = 7;
-
-    /// <summary>Three subtle horizontal lines with their value to the right, like Task Manager's graph scale — built once per card, repositioned every frame since autoscaled cards (disk/network) change their max as new peaks come in.</summary>
-    private static void UpdateAxisGridlines(GraphBinding g, double width, double height, double max, bool autoScale, double topInset)
-    {
-        if (g.GridLines == null)
-        {
-            var panel = (System.Windows.Controls.Panel)g.Container;
-            g.GridLines = new System.Windows.Shapes.Line[AxisFractions.Length];
-            g.GridLabels = new System.Windows.Controls.TextBlock[AxisFractions.Length];
-            for (int i = 0; i < AxisFractions.Length; i++)
-            {
-                var gridLine = new System.Windows.Shapes.Line { StrokeThickness = 1, Opacity = 0.18, StrokeDashArray = new DoubleCollection { 2, 4 } };
-                gridLine.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextSecondary");
-                var label = new System.Windows.Controls.TextBlock { FontSize = 9, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-                label.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "TextSecondary");
-                panel.Children.Insert(0, gridLine); // behind the fill/line, drawn first
-                panel.Children.Insert(1, label);
-                g.GridLines[i] = gridLine;
-                g.GridLabels[i] = label;
-            }
-        }
-
-        for (int i = 0; i < AxisFractions.Length; i++)
-        {
-            double y = AxisFractions[i] * height;
-            g.GridLabels![i].Visibility = Visibility.Visible;
-            // Only the middle line: the card's own top and bottom edges are 100% and 0%.
-            g.GridLines[i].Visibility = AxisFractions[i] is > 0 and < 1 ? Visibility.Visible : Visibility.Collapsed;
-            g.GridLines[i].X1 = 0; g.GridLines[i].X2 = width; g.GridLines[i].Y1 = y; g.GridLines[i].Y2 = y;
-            double value = max * (1 - AxisFractions[i]);
-            g.GridLabels![i].Text = autoScale ? $"{value:0.#}" : $"{value:0}%"; // an idle 1 MB/s scale read "1, 1, 0"
-            g.GridLabels[i].Margin = new Thickness(0, Math.Clamp(y - 7, topInset, height - 14), 8, 0);
-        }
-    }
-
     // --- Curățare ---
 
     private void AnalyzeCleanup_Click(object sender, RoutedEventArgs e)
@@ -845,62 +423,78 @@ public partial class MainWindow : Window
 
     // --- Servicii ---
 
-    /// <summary>The managed services' states, on this PC or the one being shown.</summary>
+    /// <summary>Every service, on this PC or the one being shown. A PC on an older Sysoptimizer sends only
+    /// the states of the ones it manages; those come back as rows with just a name and a state.</summary>
     private async Task LoadServices()
     {
         var source = _source;
-        Dictionary<string, string> statuses;
+        List<ServiceManager.ServiceInfo> services;
         try
         {
-            statuses = await Task.Run(() => source == null
-                ? ServiceManager.KnownServices.ToDictionary(s => s.Key, s => ServiceManager.GetStatus(s.Key))
-                : JsonSerializer.Deserialize<Dictionary<string, string>>(source.List("services"), LiveJson) ?? new());
+            services = await Task.Run(() =>
+            {
+                if (source == null) return ServiceManager.ListAll();
+                var json = source.List("services");
+                try { return JsonSerializer.Deserialize<List<ServiceManager.ServiceInfo>>(json, LiveJson) ?? new(); }
+                catch (JsonException)
+                {
+                    var old = JsonSerializer.Deserialize<Dictionary<string, string>>(json, LiveJson) ?? new();
+                    return ServiceManager.KnownServices.Where(k => old.ContainsKey(k.Key))
+                        .Select(k => new ServiceManager.ServiceInfo(k.Key, k.Name, 0, old[k.Key], "", k.Description)).ToList();
+                }
+            });
         }
-        catch (Exception ex) when (ex is RemoteHistoryException or JsonException)
+        catch (Exception ex) when (ex is RemoteHistoryException or JsonException or System.Management.ManagementException)
         {
-            if (source == _source) Log($"Services on {source!.Name}: {ex.Message}.");
-            statuses = new();
+            if (source == _source) Log($"Services{(source == null ? "" : " on " + source.Name)}: {ex.Message}.");
+            services = new();
         }
         if (source != _source) return;
-        foreach (var item in _serviceItems) item.Note = statuses.GetValueOrDefault((string)item.Tag!, "—");
-        ServicesList.Items.Refresh();
+        var ticked = _serviceRows.Where(r => r.IsChecked).Select(r => r.Key).ToHashSet();
+        var advice = ServiceManager.KnownServices.ToDictionary(k => k.Key, k => k.Description, StringComparer.OrdinalIgnoreCase);
+        _serviceRows = services.Select(s => new ServiceRow
+        {
+            Info = s, IsChecked = ticked.Contains(s.Key),
+            Advice = advice.TryGetValue(s.Key, out var why) ? why : null,
+        }).ToList();
+        ShowServiceRows();
     }
 
-    private async void DisableServices_Click(object sender, RoutedEventArgs e)
+    private void ShowServiceRows()
     {
-        if (_source is { } target)
-        {
-            foreach (var item in _serviceItems.Where(i => i.IsChecked).ToList())
-                await RunOn(target, $"Stopping and disabling {item.Name}", t => t.Run("service-disable", (string)item.Tag!));
-            await LoadServices();
-            return;
-        }
-        foreach (var item in _serviceItems.Where(i => i.IsChecked))
-        {
-            ServiceManager.StopAndDisable((string)item.Tag!);
-            item.Note = ServiceManager.GetStatus((string)item.Tag!);
-            Log($"{item.Name}: stopped and disabled.");
-        }
-        ServicesList.Items.Refresh();
+        string q = ServiceSearchBox.Text.Trim();
+        bool adviceOnly = ServiceAdviceOnly.IsChecked == true;
+        StringComparison c = StringComparison.CurrentCultureIgnoreCase;
+        ServicesList.ItemsSource = _serviceRows.Where(r => (!adviceOnly || r.Advice != null)
+            && (q.Length == 0 || r.Name.Contains(q, c) || r.Key.Contains(q, c) || r.Description.Contains(q, c) || r.PidText == q)).ToList();
+        ServiceCountText.Text = $"{_serviceRows.Count(r => r.IsRunning)} of {_serviceRows.Count} running";
     }
 
-    private async void EnableServices_Click(object sender, RoutedEventArgs e)
+    private void ServiceSearch_Changed(object sender, RoutedEventArgs e) => ShowServiceRows();
+
+    /// <summary>Runs <paramref name="local"/> for each ticked service here, or the matching command on the PC being shown, then reads the table again.</summary>
+    private async Task ActOnServices(string verb, string remoteAction, Action<string> local)
     {
+        var rows = _serviceRows.Where(r => r.IsChecked).ToList();
+        if (rows.Count == 0) { Log("Tick the services first."); return; }
         if (_source is { } target)
-        {
-            foreach (var item in _serviceItems.Where(i => i.IsChecked).ToList())
-                await RunOn(target, $"Re-enabling {item.Name}", t => t.Run("service-enable", (string)item.Tag!));
-            await LoadServices();
-            return;
-        }
-        foreach (var item in _serviceItems.Where(i => i.IsChecked))
-        {
-            ServiceManager.EnableAndStart((string)item.Tag!);
-            item.Note = ServiceManager.GetStatus((string)item.Tag!);
-            Log($"{item.Name}: re-enabled.");
-        }
-        ServicesList.Items.Refresh();
+            foreach (var row in rows)
+                await RunOn(target, $"{verb} {row.Name}", t => t.Run(remoteAction, row.Key));
+        else
+            foreach (var row in rows)
+            {
+                await Task.Run(() => local(row.Key));
+                Log($"{row.Name}: {ServiceManager.GetStatus(row.Key).ToLowerInvariant()}.");
+            }
+        foreach (var row in rows) row.IsChecked = false;
+        await LoadServices();
     }
+
+    private async void ServiceStart_Click(object sender, RoutedEventArgs e) => await ActOnServices("Starting", "service-start", ServiceManager.Start);
+    private async void ServiceStop_Click(object sender, RoutedEventArgs e) => await ActOnServices("Stopping", "service-stop", ServiceManager.Stop);
+    private async void ServiceRestart_Click(object sender, RoutedEventArgs e) => await ActOnServices("Restarting", "service-restart", ServiceManager.Restart);
+    private async void DisableServices_Click(object sender, RoutedEventArgs e) => await ActOnServices("Stopping and disabling", "service-disable", ServiceManager.StopAndDisable);
+    private async void EnableServices_Click(object sender, RoutedEventArgs e) => await ActOnServices("Re-enabling", "service-enable", ServiceManager.EnableAndStart);
 
     // --- Tweaks ---
 
@@ -977,15 +571,15 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is RemoteHistoryException or JsonException)
         {
             if (source != _source) return;
-            _startupItems.Clear();
+            _startupRows = new();
+            ShowStartupRows();
             BootsList.ItemsSource = null;
             BootsSummary.Text = $"{source!.Name}: {ex.Message}.";
             return;
         }
         if (source != _source) return;
-        _startupItems.Clear();
-        foreach (var item in items)
-            _startupItems.Add(new OptionItem { Name = item.Name, Description = item.Command, Note = item.Location == "Disabled" ? "Disabled" : "Enabled", Tag = item });
+        _startupRows = items.Select(i => new StartupRow { Item = i }).ToList();
+        ShowStartupRows();
         ShowBoots(boots, source?.Name ?? "this PC");
     }
 
@@ -1008,42 +602,36 @@ public partial class MainWindow : Window
             + ". From power-on to a settled desktop, as Windows measures it.";
     }
 
-    private async void EnableStartup_Click(object sender, RoutedEventArgs e)
+    private void ShowStartupRows()
     {
-        if (_source is { } target)
-        {
-            foreach (var item in _startupItems.Where(i => i.IsChecked).ToList())
-                await RunOn(target, $"Enabling {item.Name} at startup", t => t.Run("startup-enable", item.Name));
-            await LoadStartup();
-            return;
-        }
-        foreach (var item in _startupItems.Where(i => i.IsChecked))
-        {
-            var startupItem = (StartupService.StartupItem)item.Tag!;
-            StartupService.Enable(startupItem);
-            item.Note = "Enabled";
-            Log($"{startupItem.Name}: enabled at startup.");
-        }
-        StartupList.Items.Refresh();
+        string q = StartupSearchBox.Text.Trim();
+        StartupList.ItemsSource = _startupRows.Where(r => q.Length == 0 || r.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+            || r.Publisher.Contains(q, StringComparison.CurrentCultureIgnoreCase) || r.Command.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        StartupCountText.Text = $"{_startupRows.Count(r => r.Item.IsOn)} of {_startupRows.Count} on";
     }
 
-    private async void DisableStartup_Click(object sender, RoutedEventArgs e)
+    private void StartupSearch_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e) => ShowStartupRows();
+
+    /// <summary>A switch flipped: Windows' own on/off for that entry (on the PC being shown), then the table is read again.</summary>
+    private async void StartupSwitch_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is not FrameworkElement { DataContext: StartupRow row }) return;
+        bool on = !row.Item.IsOn;
         if (_source is { } target)
+            await RunOn(target, $"{(on ? "Enabling" : "Disabling")} {row.Name} at startup", t => t.Run(on ? "startup-enable" : "startup-disable", row.Name));
+        else
         {
-            foreach (var item in _startupItems.Where(i => i.IsChecked).ToList())
-                await RunOn(target, $"Disabling {item.Name} at startup", t => t.Run("startup-disable", item.Name));
-            await LoadStartup();
-            return;
+            try
+            {
+                StartupService.SetEnabled(row.Item, on);
+                Log($"{row.Name}: {(on ? "starts with Windows again" : "no longer starts with Windows")}.");
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                Log($"{row.Name}: couldn't change it — {ex.Message}");
+            }
         }
-        foreach (var item in _startupItems.Where(i => i.IsChecked))
-        {
-            var startupItem = (StartupService.StartupItem)item.Tag!;
-            StartupService.Disable(startupItem);
-            item.Note = "Disabled";
-            Log($"{startupItem.Name}: disabled at startup.");
-        }
-        StartupList.Items.Refresh();
+        await LoadStartup();
     }
 
     // --- Network / DNS ---
@@ -1179,9 +767,7 @@ public partial class MainWindow : Window
         foreach (var line in lines) Log(line);
 
         foreach (var item in _cleanupItems) item.Note = CleanupService.FormatSize(CleanupService.GetSize(((Func<string?>)item.Tag!)()));
-        foreach (var item in _serviceItems) item.Note = ServiceManager.GetStatus((string)item.Tag!);
         CleanupList.Items.Refresh();
-        ServicesList.Items.Refresh();
         await RefreshHealth();
         OptimizeNowButton.IsEnabled = true;
         Log("Optimize complete.");
