@@ -9,23 +9,35 @@ using Forms = System.Windows.Forms;
 // system highlight (light text on light blue) can't come back; rounded corners on Windows 11.
 internal static class TrayMenu
 {
-    public static Forms.ContextMenuStrip Create()
+    /// <param name="refresh">Fills the items that change (submenus) each time the menu opens, before it is styled.</param>
+    public static Forms.ContextMenuStrip Create(Action? refresh = null)
     {
         Forms.Application.EnableVisualStyles();
         var menu = new Forms.ContextMenuStrip { ShowImageMargin = false, Font = new Drawing.Font("Segoe UI", 9f) };
-        menu.Opening += (_, _) => Style(menu);
+        menu.Opening += (_, _) =>
+        {
+            refresh?.Invoke();
+            var c = new Palette(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1);
+            Style(menu, c);
+        };
         return menu;
     }
 
-    static void Style(Forms.ContextMenuStrip menu)
+    // A submenu is styled like the menu, with a check margin for the item that is on.
+    static void Style(Forms.ToolStripDropDownMenu menu, Palette c)
     {
-        var c = new Palette(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1);
         menu.Renderer = new Renderer(c);
         menu.BackColor = c.Bg;
         menu.ForeColor = c.Text;
         float scale = menu.DeviceDpi / 96f;
         foreach (Forms.ToolStripItem item in menu.Items)
         {
+            if (item is Forms.ToolStripMenuItem { HasDropDownItems: true } parent)
+            {
+                ((Forms.ToolStripDropDownMenu)parent.DropDown).ShowImageMargin = false;
+                ((Forms.ToolStripDropDownMenu)parent.DropDown).ShowCheckMargin = true;
+                Style((Forms.ToolStripDropDownMenu)parent.DropDown, c);
+            }
             int pad = (int)(8 * scale);
             if (item is Forms.ToolStripSeparator)
             {
@@ -75,6 +87,9 @@ internal static class TrayMenu
         public override Drawing.Color MenuItemPressedGradientEnd => Hover;
         public override Drawing.Color SeparatorDark => Line;
         public override Drawing.Color SeparatorLight => Bg;
+        public override Drawing.Color CheckBackground => Bg;
+        public override Drawing.Color CheckSelectedBackground => Hover;
+        public override Drawing.Color CheckPressedBackground => Hover;
     }
 
     sealed class Renderer : Forms.ToolStripProfessionalRenderer
@@ -88,6 +103,17 @@ internal static class TrayMenu
             e.TextColor = e.Item.Enabled ? c.Text : c.Disabled;
             base.OnRenderItemText(e);
         }
+
+        protected override void OnRenderArrow(Forms.ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = c.Text;
+            base.OnRenderArrow(e);
+        }
+
+        // WinForms' own check is a black bitmap, lost on the dark menu.
+        protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e) =>
+            Forms.TextRenderer.DrawText(e.Graphics, "\u2713", e.Item.Font, e.ImageRectangle, c.Text,
+                Forms.TextFormatFlags.HorizontalCenter | Forms.TextFormatFlags.VerticalCenter);
 
         protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
         {

@@ -864,20 +864,29 @@ public partial class MainWindow
     // --- Background / tray ---
 
     private System.Windows.Forms.NotifyIcon? _tray;
+    private System.Drawing.Icon? _appIcon;
+    private string? _trayTemp; // the chosen temperature's line, while the icon shows it
+    private string[] _trayBatteries = Array.Empty<string>();
     private bool _exiting;
 
     private void SetupTray()
     {
         if (_tray != null) return;
         using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
-        var menu = TrayMenu.Create();
+        var plans = new System.Windows.Forms.ToolStripMenuItem("Power plan");
+        var fans = new System.Windows.Forms.ToolStripMenuItem("Fan profile");
+        var menu = TrayMenu.Create(() => { FillPowerPlans(plans); FillFanProfiles(fans); });
         menu.Items.Add("Open Sysoptimizer", null, (_, _) => ShowFromTray());
         menu.Items.Add("What's new", null, (_, _) => WhatsNewWindow.Open());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add(plans);
+        menu.Items.Add(fans);
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit (stops recording)", null, (_, _) => ExitApp());
+        _appIcon = new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize);
         _tray = new System.Windows.Forms.NotifyIcon
         {
-            Icon = new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize),
+            Icon = _appIcon,
             Text = "Sysoptimizer — recording",
             ContextMenuStrip = menu,
             Visible = true,
@@ -885,11 +894,75 @@ public partial class MainWindow
         _tray.DoubleClick += (_, _) => ShowFromTray();
     }
 
+    // Read each time the menu opens: a plan or profile may have been added, or changed elsewhere (Windows' settings, the Fans page).
+    private static void FillPowerPlans(System.Windows.Forms.ToolStripMenuItem parent)
+    {
+        parent.DropDownItems.Clear();
+        Guid active = Guid.Empty;
+        if (PowerGetActiveScheme(IntPtr.Zero, out var pointer) == 0)
+        {
+            active = Marshal.PtrToStructure<Guid>(pointer);
+            LocalFree(pointer);
+        }
+        var name = new byte[1024];
+        for (uint i = 0; ; i++)
+        {
+            var guid = Guid.Empty;
+            uint size = 16;
+            if (PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 16 /* ACCESS_SCHEME */, i, ref guid, ref size) != 0) break;
+            uint length = (uint)name.Length;
+            string text = PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, name, ref length) == 0
+                ? System.Text.Encoding.Unicode.GetString(name, 0, (int)length).TrimEnd('\0')
+                : guid.ToString();
+            var plan = guid;
+            var item = new System.Windows.Forms.ToolStripMenuItem(text) { Checked = plan == active };
+            item.Click += (_, _) =>
+            {
+                uint error = PowerSetActiveScheme(IntPtr.Zero, ref plan);
+                if (error != 0) AppLog.Write($"Couldn't switch to the power plan {text}: error {error}");
+            };
+            parent.DropDownItems.Add(item);
+        }
+    }
+
+    private void FillFanProfiles(System.Windows.Forms.ToolStripMenuItem parent)
+    {
+        parent.DropDownItems.Clear();
+        if (!_fanSettings.Enabled)
+            parent.DropDownItems.Add(new System.Windows.Forms.ToolStripMenuItem("Fan control is off — turn it on under Fan Controls") { Enabled = false });
+        foreach (var profile in _fanSettings.Profiles)
+        {
+            string name = profile.Name;
+            var item = new System.Windows.Forms.ToolStripMenuItem(name) { Checked = name == _fanSettings.Active };
+            item.Click += (_, _) => FanProfileCombo.SelectedItem = name; // the page's own list switches it, saves and tells the fan thread
+            parent.DropDownItems.Add(item);
+        }
+    }
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerGetActiveScheme(IntPtr rootPowerKey, out IntPtr activeScheme);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerSetActiveScheme(IntPtr rootPowerKey, ref Guid scheme);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerEnumerate(IntPtr rootPowerKey, IntPtr schemeGuid, IntPtr subGroup, uint accessFlags, uint index, ref Guid buffer, ref uint bufferSize);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadFriendlyName(IntPtr rootPowerKey, ref Guid scheme, IntPtr subGroup, IntPtr setting, byte[] buffer, ref uint bufferSize);
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
     /// <summary>The tray icon's tooltip names each wireless device and its battery (Windows cuts a tooltip at 127 characters).</summary>
     private void ShowTrayBatteries(List<PeripheralBattery> devices)
     {
+        _trayBatteries = devices.Select(d => $"{d.Name}: {d.Shown}").ToArray();
+        ShowTrayText();
+    }
+
+    private void ShowTrayText()
+    {
         if (_tray == null) return;
-        string text = string.Join("\n", devices.Select(d => $"{d.Name}: {d.Shown}").Prepend("Sysoptimizer — recording"));
+        var lines = new List<string> { "Sysoptimizer — recording" };
+        if (_trayTemp != null) lines.Add(_trayTemp);
+        string text = string.Join("\n", lines.Concat(_trayBatteries));
         if (text.Length > 127) text = text[..127];
         if (_tray.Text != text) _tray.Text = text;
     }

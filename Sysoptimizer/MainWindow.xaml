@@ -1061,7 +1061,7 @@
                                                    Text="Off: the motherboard and the graphics card run their fans themselves." />
                                         <WrapPanel Margin="0,12,0,0">
                                             <CheckBox x:Name="TrayTempBox" Content="A temperature in the tray" VerticalAlignment="Center" Click="TrayTemp_Click"
-                                                      ToolTip="Its number beside the clock, as its own icon" />
+                                                      ToolTip="Its number takes the place of Sysoptimizer's icon by the clock, with the same menu" />
                                             <ComboBox x:Name="TraySensorCombo" Width="260" Margin="12,0,0,0" DisplayMemberPath="Label" SelectedValuePath="Id"
                                                       SelectionChanged="TraySensor_Changed" AutomationProperties.Name="Temperature in the tray" />
                                             <StackPanel x:Name="TrayColors" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" />

@@ -33,7 +33,7 @@ public partial class MainWindow
         timer.Tick += (_, _) => RefreshFans();
         timer.Start();
         // Closing the window only hides it; this runs on Exit and on an update's shutdown. The fans go back to the board.
-        Closed += (_, _) => { timer.Stop(); _fanService?.Dispose(); _tempTray?.Dispose(); };
+        Closed += (_, _) => { timer.Stop(); _fanService?.Dispose(); };
         System.Windows.Application.Current.Exit += (_, _) => _fanService?.Dispose();
     }
 
@@ -250,10 +250,9 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    // --- A temperature in the tray: a second icon, its number drawn in the chosen color ---
+    // --- A temperature in the tray: the tray icon becomes its number, drawn in the chosen color ---
 
     private static readonly string[] TraySwatches = { "#FFFFFF", "#000000", "#FF453A", "#FF9F0A", "#FFD60A", "#30D158", "#0A84FF", "#BF5AF2" };
-    private System.Windows.Forms.NotifyIcon? _tempTray;
     private nint _tempIcon;
     private string? _tempShown;
 
@@ -320,16 +319,21 @@ public partial class MainWindow
 
     private void ShowTrayTemp()
     {
+        if (_tray == null) return;
         if (_fanSettings.TraySensor is not { } id)
         {
-            _tempTray?.Dispose();
-            _tempTray = null;
+            if (_tempShown == null) return;
+            _tray.Icon = _appIcon;
             _tempShown = null;
+            _trayTemp = null;
+            ShowTrayText();
+            if (_tempIcon != 0) DestroyIcon(_tempIcon);
+            _tempIcon = 0;
             return;
         }
         if (_fanService?.Latest?.Temperatures.FirstOrDefault(t => t.Id == id) is not { } sensor) return;
         string text = $"{sensor.Value:0}";
-        if (text == _tempShown && _tempTray != null) return;
+        if (text == _tempShown) return;
         _tempShown = text;
 
         var color = _fanSettings.TrayColor != null ? System.Drawing.ColorTranslator.FromHtml(_fanSettings.TrayColor)
@@ -357,14 +361,9 @@ public partial class MainWindow
                     new System.Drawing.StringFormat(System.Drawing.StringFormat.GenericTypographic) { Alignment = System.Drawing.StringAlignment.Center, LineAlignment = System.Drawing.StringAlignment.Center });
         }
         nint handle = bitmap.GetHicon();
-        if (_tempTray == null)
-        {
-            _tempTray = new System.Windows.Forms.NotifyIcon { Visible = true };
-            _tempTray.DoubleClick += (_, _) => ShowFromTray();
-        }
-        _tempTray.Icon = System.Drawing.Icon.FromHandle(handle);
-        string tip = $"{sensor.Group} · {sensor.Name}: {sensor.Value:0} °C";
-        _tempTray.Text = tip.Length > 127 ? tip[..127] : tip;
+        _tray.Icon = System.Drawing.Icon.FromHandle(handle);
+        _trayTemp = $"{sensor.Group} · {sensor.Name}: {sensor.Value:0} °C";
+        ShowTrayText();
         if (_tempIcon != 0) DestroyIcon(_tempIcon);
         _tempIcon = handle;
     }
