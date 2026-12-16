@@ -6,6 +6,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <!-- Services/FanService.cs: ADLX, AMD's library for the Radeon fan, is called through its function tables -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Windows-only like the app (Ecosystem reads the Uninstall entries) -->
@@ -15,6 +17,10 @@
   <ItemGroup>
     <!-- The app gets it through LibreHardwareMonitorLib; ProcessMonitor reads a command line with it -->
     <PackageReference Include="System.Management" Version="10.0.2" />
+    <!-- The app's own: ProcessMonitor counts disk and network per app with an ETW session -->
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
+    <!-- The app's own: FanService drives the fans through it -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,6 +41,7 @@
     <Compile Include="..\Sysoptimizer\Services\Pdh.cs" Link="Pdh.cs" />
     <Compile Include="..\Sysoptimizer\Services\Connections.cs" Link="Connections.cs" />
     <Compile Include="..\Sysoptimizer\Services\StartupService.cs" Link="StartupService.cs" />
+    <Compile Include="..\Sysoptimizer\Services\FanService.cs" Link="FanService.cs" />
     <EmbeddedResource Include="..\Sysoptimizer\whatsnew.txt" LogicalName="Sysoptimizer.whatsnew.txt" />
     <EmbeddedResource Include="..\Sysoptimizer\WhatsNew\*.jpg" LogicalName="Sysoptimizer.WhatsNew.%(Filename).jpg" />
   </ItemGroup>

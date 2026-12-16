@@ -13,6 +13,30 @@ public static class Connections
         public string RemotePortText => RemotePort > 0 ? RemotePort.ToString() : "";
     }
 
+    /// <summary>
+    /// Cuts an IPv4 TCP connection, as TCPView does: both ends see it reset. Windows offers
+    /// this for IPv4 only. Returns why not, or null.
+    /// </summary>
+    public static string? Close(Connection c)
+    {
+        if (c.Protocol != "TCP" || c.State is "Listening" or "") return "only a TCP connection can be closed; end the process to stop it listening";
+        if (c.V6) return "Windows can't close an IPv6 connection from outside; end the process instead";
+        static uint Port(int port) => (uint)(((port & 0xFF) << 8) | ((port >> 8) & 0xFF));
+        var row = new TcpRow
+        {
+            State = 12, // MIB_TCP_STATE_DELETE_TCB
+            LocalAddr = BitConverter.ToUInt32(IPAddress.Parse(c.LocalAddress).GetAddressBytes()), LocalPort = Port(c.LocalPort),
+            RemoteAddr = BitConverter.ToUInt32(IPAddress.Parse(c.RemoteAddress).GetAddressBytes()), RemotePort = Port(c.RemotePort),
+        };
+        int error = SetTcpEntry(ref row);
+        return error == 0 ? null : error == 5 ? "access denied (it needs administrator rights)" : $"Windows refused (error {error})";
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TcpRow { public uint State, LocalAddr, LocalPort, RemoteAddr, RemotePort; }
+
+    [DllImport("iphlpapi.dll")] private static extern int SetTcpEntry(ref TcpRow row);
+
     public static List<Connection> Read()
     {
         var names = new Dictionary<int, string>();

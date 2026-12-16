@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -41,12 +41,22 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         AboutVersionText.Text = $"Version {Updater.Current}";
-        SourceInitialized += (_, _) => WindowGlass.EnableAcrylic(this);
+        SourceInitialized += (_, _) => { WindowGlass.EnableMica(this); RegisterShowHotKey(); };
         Closed += (_, _) => { _resourceMonitor?.Dispose(); ThemeManager.ThemeChanged -= OnThemeChanged; _updateTimer.Stop(); };
         ThemeManager.ThemeChanged += OnThemeChanged;
-        InitThemePicker();
+        foreach (var choice in AppearancePanel.Children.OfType<System.Windows.Controls.RadioButton>())
+            choice.IsChecked = (string)choice.Tag == ThemeManager.Appearance;
+        ReplaceTaskManagerBox.IsChecked = ReplacesTaskManager();
 
+        PreviewTextInput += TypeToSearch;
+        PreviewKeyDown += ShortcutKeys;
+        AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler(SearchClear_Click));
         Tabs.SelectionChanged += (_, e) => { if (e.Source == Tabs && Tabs.SelectedItem == AboutTab) RefreshWorksWith(); };
+        Tabs.SelectionChanged += (_, e) =>
+        {
+            if (e.Source != Tabs || e.AddedItems.Count == 0 || e.RemovedItems.Count == 0) return;
+            AnimatePageIn(Tabs.Items.IndexOf(e.AddedItems[0]) > Tabs.Items.IndexOf(e.RemovedItems[0]));
+        };
 
         ApplyRoundedClip(HistoryChartBorder);
         ApplyRoundedClip(HistoryNavigatorBorder);
@@ -85,28 +95,12 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) => await LoadStatusesAsync();
         StartUpdateChecks();
-        StartPizzaNudge();
     }
 
     private void Pizza_Click(object sender, RoutedEventArgs e) => OpenUrl("https://buymeacoffee.com/protagonistlabs");
 
     /// <summary>The pizza button pulses 3 s after the window first shows, then every 10 s — only while the window
     /// is on screen (the timer stops in the tray), never under the pointer, never with Windows' animations off.</summary>
-    private void StartPizzaNudge()
-    {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        var pulse = (System.Windows.Media.Animation.Storyboard)PizzaButton.Resources["Pulse"];
-        timer.Tick += (_, _) =>
-        {
-            timer.Interval = TimeSpan.FromSeconds(10);
-            if (!PizzaButton.IsMouseOver && SystemParameters.ClientAreaAnimation) pulse.Begin(PizzaButton);
-        };
-        void Update() => timer.IsEnabled = IsVisible && WindowState != WindowState.Minimized;
-        IsVisibleChanged += (_, _) => Update();
-        StateChanged += (_, _) => Update();
-        Closed += (_, _) => timer.Stop();
-    }
-
     // Everything here launches external processes (sc, powershell, winget) — run after the window
     // is on screen, in parallel, so a slow machine sees the app at once and the notes fill in.
     private async Task LoadStatusesAsync()
@@ -496,6 +490,46 @@ public partial class MainWindow : Window
     private async void DisableServices_Click(object sender, RoutedEventArgs e) => await ActOnServices("Stopping and disabling", "service-disable", ServiceManager.StopAndDisable);
     private async void EnableServices_Click(object sender, RoutedEventArgs e) => await ActOnServices("Re-enabling", "service-enable", ServiceManager.EnableAndStart);
 
+    /// <summary>Startup type menu for the ticked services.</summary>
+    private void ServiceStartType_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (label, start) in new[] { ("Automatic", "auto"), ("Automatic (delayed start)", "delayed-auto"), ("Manual", "demand"), ("Disabled", "disabled") })
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = label };
+            item.Click += async (_, _) =>
+            {
+                var rows = _serviceRows.Where(r => r.IsChecked).ToList();
+                if (rows.Count == 0) { Log("Tick the services first."); return; }
+                if (_source != null) { Log("Changing a startup type works on this PC only."); return; }
+                foreach (var row in rows)
+                {
+                    var refused = await Task.Run(() => ServiceManager.SetStartType(row.Key, start));
+                    Log(refused == null ? $"{row.Name}: starts {label.ToLowerInvariant()}." : $"{row.Name}: not changed — {refused}");
+                    row.IsChecked = false;
+                }
+                await LoadServices();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    private async void ServiceDelete_Click(object sender, RoutedEventArgs e)
+    {
+        var rows = _serviceRows.Where(r => r.IsChecked).ToList();
+        if (rows.Count == 0) { Log("Tick the services first."); return; }
+        if (_source != null) { Log("Deleting a service works on this PC only."); return; }
+        if (MessageBox.Show(this, $"Delete {string.Join(", ", rows.Select(r => r.Name))} from Windows?\n\nThis can't be undone: the program that installed it has to install it again. "
+                + "Deleting one Windows needs can stop parts of it from working.", "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        foreach (var row in rows)
+        {
+            var refused = await Task.Run(() => ServiceManager.Delete(row.Key));
+            Log(refused == null ? $"{row.Name}: deleted." : $"{row.Name}: not deleted — {refused}");
+        }
+        await LoadServices();
+    }
+
     // --- Tweaks ---
 
     private void ApplyTweaks_Click(object sender, RoutedEventArgs e)
@@ -602,15 +636,54 @@ public partial class MainWindow : Window
             + ". From power-on to a settled desktop, as Windows measures it.";
     }
 
+    private const string AllLocations = "All locations";
+
     private void ShowStartupRows()
     {
         string q = StartupSearchBox.Text.Trim();
-        StartupList.ItemsSource = _startupRows.Where(r => q.Length == 0 || r.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+        var locations = new[] { AllLocations }.Concat(_startupRows.Select(r => r.Location).Distinct().OrderBy(l => l)).ToList();
+        if (!locations.SequenceEqual(StartupLocationCombo.Items.Cast<string>()))
+        {
+            var kept = StartupLocationCombo.SelectedItem as string;
+            StartupLocationCombo.ItemsSource = locations;
+            StartupLocationCombo.SelectedItem = kept != null && locations.Contains(kept) ? kept : AllLocations;
+        }
+        string where = StartupLocationCombo.SelectedItem as string ?? AllLocations;
+        StartupList.ItemsSource = _startupRows.Where(r => where == AllLocations || r.Location == where).Where(r => q.Length == 0 || r.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)
             || r.Publisher.Contains(q, StringComparison.CurrentCultureIgnoreCase) || r.Command.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
         StartupCountText.Text = $"{_startupRows.Count(r => r.Item.IsOn)} of {_startupRows.Count} on";
     }
 
     private void StartupSearch_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e) => ShowStartupRows();
+
+    private void StartupLocation_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && e.AddedItems.Count > 0) ShowStartupRows();
+    }
+
+    private void StartupOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: StartupRow { Item.Path: { } path } } && File.Exists(path)) System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+        else Log("Its program isn't on this PC.");
+    }
+
+    private async void StartupDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: StartupRow row }) return;
+        if (_source != null) { Log("Deleting a startup entry works on this PC only; turn it off instead."); return; }
+        if (MessageBox.Show(this, $"Take {row.Name} out of Windows' startup for good?\n\nTurning it off does the same and can be undone; this can't. The program itself stays installed.",
+                "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        try
+        {
+            StartupService.Delete(row.Item);
+            Log($"{row.Name}: deleted from startup.");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Log($"{row.Name}: not deleted — {ex.Message}");
+        }
+        await LoadStartup();
+    }
 
     /// <summary>A switch flipped: Windows' own on/off for that entry (on the PC being shown), then the table is read again.</summary>
     private async void StartupSwitch_Click(object sender, RoutedEventArgs e)
@@ -868,54 +941,220 @@ public partial class MainWindow : Window
 
     private readonly List<Action> _clipUpdaters = new();
 
+    /// <summary>The x in a search field (Styles: SearchBox) empties it.</summary>
+    private void SearchClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement { Name: "PART_Clear", TemplatedParent: System.Windows.Controls.TextBox box }) { box.Clear(); box.Focus(); }
+    }
+
+    /// <summary>
+    /// Start typing anywhere and it goes to the search field of the page on screen, as in Shelf: no need to click it first.
+    /// Never takes keys from a field that takes text, or from a combo, where a letter jumps through its list.
+    /// </summary>
+    private void TypeToSearch(object sender, System.Windows.Input.TextCompositionEventArgs e)
+    {
+        if (e.Text.Length == 0 || char.IsControl(e.Text[0]) || e.Text == " ") return;
+        var focused = System.Windows.Input.Keyboard.FocusedElement as DependencyObject;
+        if (focused is System.Windows.Controls.TextBox or System.Windows.Controls.PasswordBox or System.Windows.Controls.ComboBox
+            || focused != null && System.Windows.Controls.ItemsControl.ItemsControlFromItemContainer(focused) is System.Windows.Controls.ComboBox) return;
+        if (VisibleSearchBox() is not { } box) return;
+        box.Focus();
+        box.Text += e.Text;
+        box.CaretIndex = box.Text.Length;
+        e.Handled = true;
+    }
+
+    private System.Windows.Controls.TextBox? VisibleSearchBox() =>
+        new[] { ProcessFilterBox, ServiceSearchBox, StartupSearchBox, ConnectionSearchBox, HistoryAppSearch, EventsFilterBox, AppSearchBox, InstallSearchBox }
+            .FirstOrDefault(b => b.IsVisible && b.IsEnabled);
+
+    /// <summary>
+    /// Task Manager's keys: Ctrl+1…9 a page, Ctrl+F the search field, Esc empties it, Delete ends the picked process.
+    /// (Ctrl+Tab and Ctrl+Shift+Tab come with the tab control.)
+    /// </summary>
+    private void ShortcutKeys(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        var ctrl = System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control;
+        var focused = System.Windows.Input.Keyboard.FocusedElement;
+        if (ctrl && e.Key is >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D9)
+        {
+            var pages = Tabs.Items.OfType<System.Windows.Controls.TabItem>().Where(t => t.IsEnabled && t.Style != FindResource("SidebarSection")).ToList();
+            int i = e.Key - System.Windows.Input.Key.D1;
+            if (i < pages.Count) { Tabs.SelectedItem = pages[i]; e.Handled = true; }
+        }
+        else if (ctrl && e.Key == System.Windows.Input.Key.F && VisibleSearchBox() is { } box) { box.Focus(); box.SelectAll(); e.Handled = true; }
+        else if (e.Key == System.Windows.Input.Key.Escape && focused is System.Windows.Controls.TextBox { Style: var st } field && st == FindResource("SearchBox") && field.Text.Length > 0)
+        { field.Clear(); e.Handled = true; }
+        else if (e.Key == System.Windows.Input.Key.Delete && (System.Windows.Input.Keyboard.Modifiers & ~System.Windows.Input.ModifierKeys.Shift) == 0 && focused is not System.Windows.Controls.TextBox
+                 && ProcessDetails.IsVisible && _detailRow is { } row)
+        {
+            e.Handled = true; // Shift+Delete skips the question
+            bool sure = System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Shift
+                || MessageBox.Show(this, $"End {row.Name}? Anything unsaved in it is lost.", "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+            if (sure) _ = EndProcess(row);
+        }
+    }
+
+    // --- Ctrl+Alt+Esc anywhere, standing in for Task Manager, Run new task ---
+
+    private const int ShowHotKeyId = 0x5359;
+
+    /// <summary>Ctrl+Alt+Esc from anywhere shows Sysoptimizer, or hides it when it's already in front. Silent if another app holds the keys.</summary>
+    private void RegisterShowHotKey()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (!RegisterHotKey(hwnd, ShowHotKeyId, 0x0001 | 0x0002 | 0x4000 /* Alt, Ctrl, no repeat */, 0x1B /* Esc */))
+        { AppLog.Write("Ctrl+Alt+Esc is taken by another app"); return; }
+        HwndSource.FromHwnd(hwnd).AddHook((IntPtr _, int msg, IntPtr wParam, IntPtr _, ref bool handled) =>
+        {
+            if (msg != 0x0312 /* WM_HOTKEY */ || wParam != ShowHotKeyId) return IntPtr.Zero;
+            handled = true;
+            if (IsVisible && IsActive && WindowState != WindowState.Minimized) Hide();
+            else ShowFromTray();
+            return IntPtr.Zero;
+        });
+    }
+
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+    private const string TaskManagerIfeo = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe";
+
+    /// <summary>Whether Windows opens Sysoptimizer for taskmgr.exe (our marker, so a Process Explorer that did the same is left alone).</summary>
+    private static bool ReplacesTaskManager()
+    {
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(TaskManagerIfeo);
+        return key?.GetValue("SysoptimizerReplaces") != null;
+    }
+
+    /// <summary>
+    /// Windows' own way to stand in for Task Manager, the one Process Explorer uses: an Image File Execution Options
+    /// "debugger" for taskmgr.exe. Here it runs the "Sysoptimizer Show" task (see BackgroundMode.RegisterShow), which
+    /// opens Sysoptimizer elevated without a UAC prompt. The uninstaller takes both out again.
+    /// </summary>
+    private void ReplaceTaskManager_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = ReplaceTaskManagerBox.IsChecked == true;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(TaskManagerIfeo);
+            if (on)
+            {
+                if (key.GetValue("Debugger") is string other && key.GetValue("SysoptimizerReplaces") == null)
+                {
+                    Log($"Another program already stands in for Task Manager ({other}); turn it off there first.");
+                    ReplaceTaskManagerBox.IsChecked = false;
+                    return;
+                }
+                if (BackgroundMode.RegisterShow() is { } refused) { Log($"Couldn't set it up — {refused}"); ReplaceTaskManagerBox.IsChecked = false; return; }
+                // Windows appends taskmgr's own path to this command; "& rem" turns that into a comment. conhost
+                // --headless runs cmd with no console window flashing up.
+                key.SetValue("Debugger", $"conhost.exe --headless cmd.exe /c schtasks.exe /Run /TN \"{BackgroundMode.ShowTaskName}\" >nul & rem");
+                key.SetValue("SysoptimizerReplaces", 1, Microsoft.Win32.RegistryValueKind.DWord);
+                Log("Ctrl+Shift+Esc now opens Sysoptimizer.");
+            }
+            else if (key.GetValue("SysoptimizerReplaces") != null)
+            {
+                key.DeleteValue("Debugger", false);
+                key.DeleteValue("SysoptimizerReplaces", false);
+                BackgroundMode.RemoveShow();
+                Log("Ctrl+Shift+Esc opens Task Manager again.");
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Log($"Couldn't change it — {ex.Message} (it needs administrator rights).");
+            ReplaceTaskManagerBox.IsChecked = ReplacesTaskManager();
+        }
+    }
+
+    /// <summary>Task Manager's Run new task: a program, command, folder or document, optionally as administrator.</summary>
+    private void RunTask_Click(object sender, RoutedEventArgs e)
+    {
+        var box = new System.Windows.Controls.TextBox { Margin = new Thickness(0, 8, 0, 0), MinWidth = 380 };
+        var admin = new System.Windows.Controls.CheckBox { Content = "Run it as administrator", Margin = new Thickness(0, 10, 0, 0) };
+        var browse = new System.Windows.Controls.Button { Content = "Browse…", Margin = new Thickness(0, 0, 8, 0) };
+        var ok = new System.Windows.Controls.Button { Content = "Run", IsDefault = true, Style = (Style)FindResource("PrimaryButton"), MinWidth = 80 };
+        var cancel = new System.Windows.Controls.Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
+        var buttons = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0), Children = { browse, ok, cancel } };
+        var dialog = new Window
+        {
+            Title = "Run task", Owner = this, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, Background = System.Windows.Media.Brushes.Transparent,
+            FontFamily = FontFamily, FontSize = FontSize,
+            Content = new System.Windows.Controls.StackPanel
+            {
+                Margin = new Thickness(20),
+                Children = { new System.Windows.Controls.TextBlock { Text = "Type the name of a program, folder, document or website, and Windows opens it." }, box, admin, buttons },
+            },
+        };
+        dialog.SetResourceReference(ForegroundProperty, "TextPrimary");
+        dialog.SourceInitialized += (_, _) => WindowGlass.EnableMica(dialog);
+        browse.Click += (_, _) =>
+        {
+            var pick = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe|All files (*.*)|*.*" };
+            if (pick.ShowDialog(dialog) == true) box.Text = $"\"{pick.FileName}\"";
+        };
+        ok.Click += (_, _) => dialog.DialogResult = true;
+        dialog.Loaded += (_, _) => box.Focus();
+        if (dialog.ShowDialog() != true || box.Text.Trim() is not { Length: > 0 } command) return;
+
+        // Split "program arguments": a quoted first part, or up to the first space when that names something runnable.
+        string file = command, args = "";
+        if (File.Exists(command) || Directory.Exists(command)) { }
+        else if (command.StartsWith('"') && command.IndexOf('"', 1) is int end and > 0) (file, args) = (command[1..end], command[(end + 1)..].Trim());
+        else if (command.IndexOf(' ') is int space and > 0) (file, args) = (command[..space], command[(space + 1)..]);
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, args) { UseShellExecute = true, Verb = admin.IsChecked == true ? "runas" : "" })?.Dispose();
+            Log($"Started {command}.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) { Log($"Couldn't run {command} — {ex.Message}"); }
+    }
+
+    private readonly Dictionary<string, int> _shownPill = new(); // each pill row's chosen pill, by its place in the row
+
     /// <summary>The pills at the top of a grouped tab: shows the page the pill names, hides its siblings.</summary>
     private void SubPage_Checked(object sender, RoutedEventArgs e)
     {
+        if (sender is not System.Windows.Controls.RadioButton pill || pill.Parent is not System.Windows.Controls.Panel row) return;
+        // Which pill of its row this is: the page comes in from that side (pills in their row's order; the pages
+        // behind them aren't always laid out in the same one). The sidebar's motion, turned sideways.
+        int to = row.Children.IndexOf(pill);
+        bool moved = _shownPill.TryGetValue(pill.GroupName, out int from) && from != to;
+        _shownPill[pill.GroupName] = to;
         // Tag binds by ElementName, which isn't resolved yet when the first pill is checked from XAML —
         // that page is the visible one already.
-        if (sender is not System.Windows.Controls.RadioButton { Tag: FrameworkElement page } || page.Parent is not System.Windows.Controls.Panel pages) return;
+        if (pill.Tag is not FrameworkElement page || page.Parent is not System.Windows.Controls.Panel pages) return;
         foreach (UIElement child in pages.Children) child.Visibility = child == page ? Visibility.Visible : Visibility.Collapsed;
+        if (moved) AnimateIn(page, to > from ? 16 : -16, 0);
     }
-
-    private string _savedTheme = ThemeManager.Current.Key;
 
     /// <summary>
-    /// The theme list: each entry with a small plate in that theme's own colours (its surface, the three graph
-    /// colours and its accent) and its name in its own font. Hovering an entry puts the whole window in that
-    /// theme; closing the list keeps the one clicked, or goes back.
+    /// The page that opens moves a few pixels into place as it fades in, from below for a row lower in the sidebar and from above for a higher one, like a Mac app's: eased to a stop
+    /// with no overshoot, starting from wherever the last one was, so clicking quickly through the sidebar never
+    /// waits on it. Off when Windows' animation effects are.
     /// </summary>
-    private void InitThemePicker()
+    private void AnimatePageIn(bool down)
     {
-        foreach (var theme in ThemeManager.Themes)
-        {
-            var colours = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/{theme.Key}.xaml", UriKind.Absolute) };
-            var dots = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            foreach (var key in new[] { "AccentCpu", "AccentMem", "AccentGpu", "Accent" })
-                dots.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Margin = new Thickness(2, 0, 2, 0), Fill = (Brush)colours[key] });
-            var plate = new System.Windows.Controls.Border
-            {
-                Width = 52, Height = 18, Margin = new Thickness(0, 0, 10, 0), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4), Background = (Brush)colours["Surface"], BorderBrush = (Brush)colours["Border"], Child = dots,
-            };
-            var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            row.Children.Add(plate);
-            row.Children.Add(new System.Windows.Controls.TextBlock { Text = theme.Label, FontFamily = (FontFamily)colours["UiFont"], VerticalAlignment = VerticalAlignment.Center });
-            var item = new System.Windows.Controls.ComboBoxItem { Content = row, Tag = theme.Key };
-            System.Windows.Automation.AutomationProperties.SetName(item, theme.Label);
-            item.MouseEnter += (_, _) => { if (ThemeCombo.IsDropDownOpen && ThemeManager.Current.Key != theme.Key) ThemeManager.Apply(theme.Key, save: false); };
-            ThemeCombo.Items.Add(item);
-        }
-        ThemeCombo.SelectedItem = ThemeCombo.Items.Cast<System.Windows.Controls.ComboBoxItem>().First(i => (string)i.Tag == ThemeManager.Current.Key);
-        ThemeCombo.DropDownClosed += (_, _) => KeepTheme();
-        ThemeCombo.SelectionChanged += (_, _) => { if (!ThemeCombo.IsDropDownOpen) KeepTheme(); }; // the keyboard, with the list shut
+        if (Tabs.Template.FindName("PART_SelectedContentHost", Tabs) is FrameworkElement page) AnimateIn(page, 0, down ? 10 : -10);
     }
 
-    /// <summary>The theme picked in the list stays (and is saved); a hovered one that wasn't picked is undone.</summary>
-    private void KeepTheme()
+    /// <summary>Fades a page in while it moves (x, y) pixels into place; nothing when Windows' animation effects are off.</summary>
+    private static void AnimateIn(FrameworkElement page, double x, double y)
     {
-        if (ThemeCombo.SelectedItem is not System.Windows.Controls.ComboBoxItem { Tag: string key }) return;
-        if (key != _savedTheme) { ThemeManager.Apply(key); _savedTheme = key; }
-        else if (ThemeManager.Current.Key != key) ThemeManager.Apply(key, save: false);
+        if (!SystemParameters.ClientAreaAnimation) return;
+        if (page.RenderTransform is not TranslateTransform shift) page.RenderTransform = shift = new TranslateTransform();
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        var time = TimeSpan.FromMilliseconds(220);
+        page.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, time) { EasingFunction = ease });
+        shift.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(x, 0, time) { EasingFunction = ease });
+        shift.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(y, 0, time) { EasingFunction = ease });
+    }
+
+    /// <summary>Settings → Appearance: Automatic, Light or Dark.</summary>
+    private void Appearance_Checked(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded && sender is System.Windows.Controls.RadioButton { Tag: string appearance } && appearance != ThemeManager.Appearance) ThemeManager.Apply(appearance);
     }
 
     private void OnThemeChanged()

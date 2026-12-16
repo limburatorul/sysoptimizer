@@ -16,8 +16,24 @@ public static class BackgroundMode
     private const string TaskName = "Sysoptimizer";
     public const string TrayArgument = "--tray";
 
+    public const string ShowTaskName = "Sysoptimizer Show";
+
+    /// <summary>
+    /// A second task, with no trigger, that opens the window: what Ctrl+Shift+Esc runs once Sysoptimizer stands in for
+    /// Task Manager. Windows starts the stand-in unelevated, and an app that needs admin can't start from there
+    /// without a UAC prompt; a task with highest privileges can. Parallel, so it runs while the logon task's copy does
+    /// (that copy then comes to the front, as for any second start).
+    /// </summary>
+    /// <returns>Null on success, otherwise schtasks' error.</returns>
+    public static string? RegisterShow() => Create(ShowTaskName, trigger: "", policy: "Parallel", arguments: "");
+
+    public static void RemoveShow() => Schtasks($"/Delete /TN \"{ShowTaskName}\" /F");
+
     /// <returns>Null on success, otherwise schtasks' error.</returns>
     public static string? Register()
+        => Create(TaskName, trigger: "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>", policy: "IgnoreNew", arguments: TrayArgument);
+
+    private static string? Create(string taskName, string trigger, string policy, string arguments)
     {
         // Built as XML rather than schtasks flags: the flag form leaves the defaults that would kill a
         // tray app — stop after 3 days, don't start on battery, stop when unplugged.
@@ -25,23 +41,23 @@ public static class BackgroundMode
         string xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-              <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+              {trigger.Replace("{user}", user)}
               <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
               <Settings>
-                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                <MultipleInstancesPolicy>{policy}</MultipleInstancesPolicy>
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
                 <Priority>7</Priority>
               </Settings>
-              <Actions Context="Author"><Exec><Command>{SecurityElement.Escape(Environment.ProcessPath)}</Command><Arguments>{TrayArgument}</Arguments></Exec></Actions>
+              <Actions Context="Author"><Exec><Command>{SecurityElement.Escape(Environment.ProcessPath)}</Command><Arguments>{arguments}</Arguments></Exec></Actions>
             </Task>
             """;
         string file = Path.Combine(Path.GetTempPath(), "sysoptimizer-task.xml");
         File.WriteAllText(file, xml, Encoding.Unicode);
         try
         {
-            var (ok, output) = Schtasks($"/Create /TN \"{TaskName}\" /XML \"{file}\" /F");
+            var (ok, output) = Schtasks($"/Create /TN \"{taskName}\" /XML \"{file}\" /F");
             if (!ok) return output;
         }
         finally { File.Delete(file); }

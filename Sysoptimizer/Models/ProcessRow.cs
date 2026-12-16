@@ -16,12 +16,16 @@ public sealed class ProcessRow : INotifyPropertyChanged
     /// <summary>Shown in the details pane.</summary>
     public bool IsSelected { get => _selected; set { _selected = value; Raise(); } }
     private bool _selected;
+    /// <summary>Its processes listed under it, one row each (an app that runs several).</summary>
+    public bool IsExpanded { get => _expanded; set { _expanded = value; Raise(); } }
+    private bool _expanded;
+    public System.Windows.Visibility ChevronVisibility => Usage.Children?.Count > 1 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden;
 
     public string Title => (Usage.Description ?? Name) + (Usage.Instances > 1 ? $"  ({Usage.Instances})" : "");
     public string Description => Usage.Description is { } d
         ? (Usage.Company is { } c ? $"{d} · {c}" : d)
         : Usage.Path ?? "";
-    /// <summary>The exe beside the friendly name, as Argus shows it: "Microsoft Edge  msedge.exe".</summary>
+    /// <summary>The exe beside the friendly name: "Microsoft Edge  msedge.exe".</summary>
     public string ExeText => Usage.Path is { } path ? System.IO.Path.GetFileName(path) : "";
     public string CpuText => $"{Usage.Cpu:0.0}%";
     public string RamText => Usage.RamMB >= 1024 ? $"{Usage.RamMB / 1024:0.0} GB" : $"{Usage.RamMB:0} MB";
@@ -29,21 +33,25 @@ public sealed class ProcessRow : INotifyPropertyChanged
     public string PidText => Usage.Instances == 1 && Usage.Pid > 0 ? Usage.Pid.ToString() : "";
     public string ReadText => Rate(Usage.ReadMBs);
     public string WriteText => Rate(Usage.WriteMBs);
+    public string IoText => Rate(Usage.IoMBs);
+    public string NetText => Rate(Usage.NetMBs);
     public static string Rate(double mbs) => mbs >= 100 ? $"{mbs:0} MB/s" : mbs >= 1 ? $"{mbs:0.0} MB/s" : mbs * 1024 >= 1 ? $"{mbs * 1024:0} KB/s" : "0";
 
-    // Argus' heat map: a cell tints with the row's share of its column, so the heavy ones stand out at a glance.
+    // Heat map: a cell tints with the row's share of its column, so the heavy ones stand out at a glance.
     public double CpuHeat { get; private set; }
     public double RamHeat { get; private set; }
     public double ReadHeat { get; private set; }
     public double WriteHeat { get; private set; }
     public double GpuHeat { get; private set; }
+    public double IoHeat { get; private set; }
+    public double NetHeat { get; private set; }
     internal static double Heat(double value, double total) => total <= 0 || value / total < 0.05 ? 0 : Math.Min(0.55, 0.15 + value / total * 0.6);
 
-    public void SetHeat(double cpu, double ram, double read, double write, double gpu)
+    public void SetHeat(double cpu, double ram, double read, double write, double io, double gpu, double net)
     {
-        (CpuHeat, RamHeat, ReadHeat, WriteHeat, GpuHeat) =
-            (Heat(Usage.Cpu, cpu), Heat(Usage.RamMB, ram), Heat(Usage.ReadMBs, read), Heat(Usage.WriteMBs, write), Heat(Usage.Gpu, gpu));
-        Raise(nameof(CpuHeat)); Raise(nameof(RamHeat)); Raise(nameof(ReadHeat)); Raise(nameof(WriteHeat)); Raise(nameof(GpuHeat));
+        (CpuHeat, RamHeat, ReadHeat, WriteHeat, IoHeat, GpuHeat, NetHeat) =
+            (Heat(Usage.Cpu, cpu), Heat(Usage.RamMB, ram), Heat(Usage.ReadMBs, read), Heat(Usage.WriteMBs, write), Heat(Usage.IoMBs, io), Heat(Usage.Gpu, gpu), Heat(Usage.NetMBs, net));
+        Raise(nameof(CpuHeat)); Raise(nameof(RamHeat)); Raise(nameof(ReadHeat)); Raise(nameof(WriteHeat)); Raise(nameof(IoHeat)); Raise(nameof(GpuHeat)); Raise(nameof(NetHeat));
     }
 
     // The exe's icon and signature, filled in when AppIdentity has worked them out (null until then).
@@ -77,6 +85,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
         Raise(nameof(PidText));
         Raise(nameof(ReadText));
         Raise(nameof(WriteText));
+        Raise(nameof(IoText));
+        Raise(nameof(NetText));
+        Raise(nameof(ChevronVisibility));
         if (infoChanged)
         {
             Raise(nameof(Description));
@@ -86,6 +97,33 @@ public sealed class ProcessRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Raise([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>One process of an app that runs several, under its app's row when that is unfolded.</summary>
+public sealed class ProcessChildRow : INotifyPropertyChanged
+{
+    public required int Pid { get; init; }
+    public ProcessUsage Usage { get; private set; } = null!;
+    /// <summary>How far in its name sits: under its app's row, or its place in the Tree view.</summary>
+    public double Indent { get; set; } = 64;
+    public System.Windows.Thickness TitleMargin => new(Indent, 0, 0, 0);
+    public string Title => Usage.Name + ".exe";
+    public string PidText => Pid.ToString();
+    public string CpuText => $"{Usage.Cpu:0.0}%";
+    public string RamText => Usage.RamMB >= 1024 ? $"{Usage.RamMB / 1024:0.0} GB" : $"{Usage.RamMB:0.0} MB";
+    public string ReadText => ProcessRow.Rate(Usage.ReadMBs);
+    public string WriteText => ProcessRow.Rate(Usage.WriteMBs);
+    public string IoText => ProcessRow.Rate(Usage.IoMBs);
+    public string GpuText => Usage.Gpu >= 0.05 ? $"{Usage.Gpu:0.0}%" : "0%";
+    public string NetText => ProcessRow.Rate(Usage.NetMBs);
+
+    public void Update(ProcessUsage usage)
+    {
+        Usage = usage;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // all of them
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 /// <summary>A group's header in the process table — "Apps 8" — with its totals; a click folds it.</summary>
@@ -99,6 +137,8 @@ public sealed class ProcessGroupRow : INotifyPropertyChanged
     public string ReadText { get; private set; } = "";
     public string WriteText { get; private set; } = "";
     public string GpuText { get; private set; } = "";
+    public string IoText { get; private set; } = "";
+    public string NetText { get; private set; } = "";
 
     public void Update(IReadOnlyCollection<ProcessUsage> members)
     {
@@ -109,6 +149,8 @@ public sealed class ProcessGroupRow : INotifyPropertyChanged
         ReadText = ProcessRow.Rate(members.Sum(p => p.ReadMBs));
         WriteText = ProcessRow.Rate(members.Sum(p => p.WriteMBs));
         GpuText = $"{members.Sum(p => p.Gpu):0.#}%";
+        IoText = ProcessRow.Rate(members.Sum(p => p.IoMBs));
+        NetText = ProcessRow.Rate(members.Sum(p => p.NetMBs));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // all of them
     }
 
@@ -157,7 +199,7 @@ public sealed class ServiceRow
     public System.Windows.Visibility AdviceVisibility => Advice == null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
 }
 
-/// <summary>A row of History's process table, at a moment or averaged over the range — Argus' columns, our readings.</summary>
+/// <summary>A row of History's process table, at a moment or averaged over the range — its columns, our readings.</summary>
 public sealed class HistoryAppRow
 {
     public required string Name { get; init; }

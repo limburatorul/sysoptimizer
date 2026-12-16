@@ -23,7 +23,7 @@ public static class ServiceManager
     /// <param name="Key">The service's own name (wuauserv); <paramref name="Name"/> is what Windows shows (Windows Update).</param>
     public sealed record ServiceInfo(string Key, string Name, int Pid, string Status, string StartType, string? Description);
 
-    /// <summary>Every service Windows has, as Argus and services.msc list them: one WMI query, about a tenth of a second.</summary>
+    /// <summary>Every service Windows has, as services.msc lists them: one WMI query, about a tenth of a second.</summary>
     public static List<ServiceInfo> ListAll()
     {
         using var searcher = new ManagementObjectSearcher("SELECT Name, DisplayName, ProcessId, State, StartMode, DelayedAutoStart, Description FROM Win32_Service");
@@ -69,6 +69,21 @@ public static class ServiceManager
     {
         RunSc($"stop \"{serviceName}\"");
         RunSc($"config \"{serviceName}\" start= disabled");
+    }
+
+    /// <summary>"auto", "delayed-auto", "demand" (Manual) or "disabled"; sc's words. Returns sc's complaint, or null.</summary>
+    public static string? SetStartType(string serviceName, string start)
+    {
+        var output = RunSc($"config \"{serviceName}\" start= {start}");
+        return output.Contains("SUCCESS") ? null : output.Trim().Split('\n').LastOrDefault()?.Trim() ?? "sc failed";
+    }
+
+    /// <summary>Removes the service from Windows (sc delete): it goes once it has stopped. Returns sc's complaint, or null.</summary>
+    public static string? Delete(string serviceName)
+    {
+        RunSc($"stop \"{serviceName}\"");
+        var output = RunSc($"delete \"{serviceName}\"");
+        return output.Contains("SUCCESS") ? null : output.Trim().Split('\n').LastOrDefault()?.Trim() ?? "sc failed";
     }
 
     public static void EnableAndStart(string serviceName)

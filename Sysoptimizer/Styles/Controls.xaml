@@ -2,10 +2,11 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:Sysoptimizer">
 
-    <!-- Control templates shared by every theme. Colors, radii, weights and the font come from the
-         active Themes/*.xaml through DynamicResource, so switching theme repaints without a restart. -->
+    <!-- Control templates in Apple's manner: quiet surfaces, neutral selection, the accent only where it acts
+         (primary buttons, checks, focus, menus). Colours, radii and the font come from Themes/Light.xaml or
+         Dark.xaml through DynamicResource, so a switch of appearance repaints without a restart. -->
 
-    <!-- Keyboard focus cue: the default is a black dotted line, invisible on every theme's dark surface -->
+    <!-- Keyboard focus cue: an accent ring, as macOS draws it (the default black dotted line vanishes in dark mode) -->
     <Style x:Key="ThemedFocus">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -17,8 +18,7 @@
         </Setter>
     </Style>
 
-    <!-- The same cue for shapes that aren't ControlRadius boxes: a pill gets a capsule, a tab a ring on its
-         plate (inside the tab's margin, clear of the title bar and the divider under the strip). -->
+    <!-- The same cue for a segment of a segmented control -->
     <Style x:Key="PillFocus">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -29,58 +29,34 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="TabFocus">
-        <Setter Property="Control.Template">
-            <Setter.Value>
-                <ControlTemplate>
-                    <Border Margin="{DynamicResource TabMargin}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5"
-                            CornerRadius="{DynamicResource TabRadius}" SnapsToDevicePixels="True" />
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- A label that follows the theme's casing (UPPERCASE in the HUD themes): put the words in Tag -->
+    <!-- A section label: the words go in Tag -->
     <Style x:Key="CaseLabel" TargetType="TextBlock">
-        <Setter Property="Text">
-            <Setter.Value>
-                <MultiBinding Converter="{x:Static local:CaseConverter.Instance}">
-                    <Binding RelativeSource="{RelativeSource Self}" Path="Tag" />
-                    <Binding Source="{x:Static local:ThemeState.Instance}" Path="UpperCase" />
-                </MultiBinding>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Text" Value="{Binding Tag, RelativeSource={RelativeSource Self}}" />
     </Style>
 
-    <!-- Duration / theme pills -->
+    <!-- A segment of a segmented control (durations, sub-pages): plain text, the chosen one on a neutral fill -->
     <Style x:Key="PillToggle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource PillForeground}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
         <!-- Natural height even in a row of taller buttons, so a pill stays a pill -->
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Padding" Value="12,4" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="Bd" Background="{DynamicResource PillBackground}" BorderBrush="{DynamicResource ButtonBorder}"
-                            BorderThickness="1" CornerRadius="{DynamicResource PillRadius}" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <ContentPresenter.Content>
-                                <MultiBinding Converter="{x:Static local:CaseConverter.Instance}">
-                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Content" />
-                                    <Binding Source="{x:Static local:ThemeState.Instance}" Path="UpperCase" />
-                                </MultiBinding>
-                            </ContentPresenter.Content>
-                        </ContentPresenter>
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{DynamicResource PillRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarHover}" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PillBackgroundSelected}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PillBorderSelected}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarSelected}" />
                             <Setter Property="Foreground" Value="{DynamicResource PillForegroundSelected}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter Property="FontWeight" Value="Medium" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -181,7 +157,7 @@
         <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}" />
         <Setter Property="BorderThickness" Value="{DynamicResource ControlBorderThickness}" />
-        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="Padding" Value="14,6" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
         <Setter Property="Template">
@@ -189,21 +165,15 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}">
-                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <ContentPresenter.Content>
-                                <MultiBinding Converter="{x:Static local:CaseConverter.Instance}">
-                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Content" />
-                                    <Binding Source="{x:Static local:ThemeState.Instance}" Path="UpperCase" />
-                                </MultiBinding>
-                            </ContentPresenter.Content>
-                        </ContentPresenter>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}" />
                         </Trigger>
+                        <!-- Darkens the instant it's pressed, as a Mac button does -->
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentDim}" />
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
@@ -217,7 +187,8 @@
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
     <!-- CheckBox -->
@@ -252,38 +223,42 @@
         </Setter>
     </Style>
 
-    <!-- Tabs -->
+    <!-- The sidebar, as in a Mac app: the TabControl's items are its rows, each an icon (TabItem.Tag, a Segoe
+         Fluent glyph) and a name; the chosen row sits on a neutral fill. A row with no icon is a section title. -->
     <Style TargetType="TabItem">
-        <!-- The tab's page inherits Foreground from the TabItem, so the label color lives on the label presenter instead. -->
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-        <Setter Property="Padding" Value="{DynamicResource TabPadding}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource TabFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <!-- The plate and its glow sit behind the label, not around it: an effect on the label's
-                         ancestor blurs the text and drops ClearType. -->
-                    <Grid Margin="{DynamicResource TabMargin}">
-                        <Border x:Name="Bd" Background="{DynamicResource TabBackground}" BorderBrush="{DynamicResource TabIndicator}"
-                                BorderThickness="0" CornerRadius="{DynamicResource TabRadius}" />
-                        <ContentPresenter x:Name="Label" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"
-                                          TextElement.Foreground="{DynamicResource TabForeground}">
-                            <ContentPresenter.Content>
-                                <MultiBinding Converter="{x:Static local:CaseConverter.Instance}">
-                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Header" />
-                                    <Binding Source="{x:Static local:ThemeState.Instance}" Path="UpperCase" />
-                                </MultiBinding>
-                            </ContentPresenter.Content>
-                        </ContentPresenter>
-                    </Grid>
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="{DynamicResource ControlRadius}" Margin="0,1" Padding="10,6">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="Icon" Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="18"
+                                       Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ContentPresenter x:Name="Label" ContentSource="Header" VerticalAlignment="Center"
+                                              TextElement.Foreground="{DynamicResource TextPrimary}" TextElement.FontSize="13" />
+                        </StackPanel>
+                    </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarHover}" />
+                        </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Label" Property="TextElement.Foreground" Value="{DynamicResource TabForegroundSelected}" />
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource TabBackgroundSelected}" />
-                            <Setter TargetName="Bd" Property="BorderThickness" Value="{DynamicResource TabIndicatorThickness}" />
-                            <Setter TargetName="Bd" Property="Effect" Value="{DynamicResource LineGlow}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarSelected}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SidebarSection" TargetType="TabItem">
+        <Setter Property="IsEnabled" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <ContentPresenter ContentSource="Header" Margin="10,16,0,4" TextElement.FontSize="11" TextElement.FontWeight="SemiBold"
+                                      TextElement.Foreground="{DynamicResource TextSecondary}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -292,16 +267,25 @@
     <Style TargetType="TabControl">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="TabStripPlacement" Value="Left" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabControl">
-                    <DockPanel>
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
-                            <TabPanel IsItemsHost="True" Margin="8,0" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <!-- The sidebar lets the window's Mica through; the page sits on the opaque surface beside it -->
+                        <DockPanel Background="{DynamicResource Sidebar}">
+                            <ContentPresenter DockPanel.Dock="Bottom" Content="{TemplateBinding Tag}" Margin="10,0,10,12" />
+                            <TabPanel IsItemsHost="True" Margin="10,10,10,0" KeyboardNavigation.TabIndex="1" />
+                        </DockPanel>
+                        <Border Grid.Column="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0">
+                            <!-- The name is load-bearing: UI Automation (screen readers) finds the tab's content only through this part. -->
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
                         </Border>
-                        <!-- The name is load-bearing: UI Automation (screen readers) finds the tab's content only through this part. -->
-                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="0" />
-                    </DockPanel>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -314,12 +298,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource ControlRadius}" Margin="4,1">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <!-- A Mac menu's highlight: the accent, with the text turned white -->
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentDim}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -357,7 +343,7 @@
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-                        <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}"
+                        <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                           Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
                                Focusable="False" PopupAnimation="Slide">
@@ -397,6 +383,50 @@
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A search field, as on a Mac: a magnifier, "Search" (or its Tag) while it's empty, and an x that empties it
+         (PART_Clear, handled by the window). Typing anywhere in the window lands here (MainWindow.TypeToSearch). -->
+    <Style x:Key="SearchBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Tag" Value="Search" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="4,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="9,0,0,0" />
+                            <Button x:Name="PART_Clear" DockPanel.Dock="Right" Content="&#xE894;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9"
+                                    Width="22" Padding="0" Margin="0,0,3,0" Background="Transparent" BorderThickness="0" Focusable="False" Cursor="Arrow"
+                                    Foreground="{DynamicResource TextSecondary}" ToolTip="Clear" AutomationProperties.Name="Clear search" />
+                            <Grid>
+                                <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Foreground="{DynamicResource TextSecondary}" IsHitTestVisible="False"
+                                           Margin="7,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" VerticalAlignment="Center" />
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="PART_Clear" Property="Visibility" Value="Hidden" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorder}" />
                         </Trigger>
@@ -486,7 +516,7 @@
                         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                 CornerRadius="{DynamicResource PopupRadius}" Padding="4" MinWidth="180">
                             <Border.Effect>
-                                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.45" Color="Black" />
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.22" Color="Black" />
                             </Border.Effect>
                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                         </Border>
@@ -516,7 +546,7 @@
                                         <Border Background="{DynamicResource SurfaceElevated}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                                                 CornerRadius="{DynamicResource PopupRadius}" Padding="4" MinWidth="180">
                                             <Border.Effect>
-                                                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.45" Color="Black" />
+                                                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.22" Color="Black" />
                                             </Border.Effect>
                                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                                         </Border>
@@ -531,7 +561,9 @@
                                     <Setter TargetName="Check" Property="Visibility" Value="Visible" />
                                 </Trigger>
                                 <Trigger Property="IsHighlighted" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentDim}" />
+                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Accent}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+                                    <Setter TargetName="Check" Property="Foreground" Value="{DynamicResource OnAccent}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.45" />
@@ -561,7 +593,7 @@
         <Setter Property="BorderThickness" Value="0" />
     </Style>
 
-    <!-- An on/off switch with its state written beside it, Argus' startup toggle: the theme's accent when on -->
+    <!-- An on/off switch with its state written beside it, as on Startup: the theme's accent when on -->
     <Style x:Key="Switch" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />

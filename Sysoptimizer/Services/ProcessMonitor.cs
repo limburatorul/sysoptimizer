@@ -3,19 +3,27 @@ using System.IO;
 using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Diagnostics.Tracing.Parsers;
+using Microsoft.Diagnostics.Tracing.Session;
 
 namespace Sysoptimizer.Services;
 
 /// <param name="Cpu">Share of the whole machine, like Task Manager (0–100 across all cores).</param>
 /// <param name="Pid">The first instance's; the table shows it when there's only one.</param>
-/// <param name="HasWindow">Shows a window on the desktop: Argus' "Apps" group, the rest is "Background processes".</param>
+/// <param name="HasWindow">Shows a window on the desktop: the "Apps" group, the rest is "Background processes".</param>
 /// <param name="Started">When its oldest instance started (local time).</param>
+/// <param name="ReadMBs">Read from disk (ETW); without the trace (no admin, an older watched PC) every read the process made.</param>
+/// <param name="IoMBs">I/O: everything the process read, wrote and otherwise moved — files, pipes, sockets, devices.</param>
+/// <param name="NetMBs">Sent and received over TCP and UDP (ETW).</param>
+/// <param name="Children">Each process of the app, busiest first (child rows, Tree and List views). This PC's only: not sent to watchers.</param>
 public sealed record ProcessUsage(string Name, int Instances, double Cpu, double RamMB, double Gpu, string? Path, string? Description, string? Company, double Fps = 0,
-    int Pid = 0, double ReadMBs = 0, double WriteMBs = 0, bool HasWindow = false, int Threads = 0, int Handles = 0, DateTime? Started = null);
+    int Pid = 0, double ReadMBs = 0, double WriteMBs = 0, bool HasWindow = false, int Threads = 0, int Handles = 0, DateTime? Started = null,
+    double IoMBs = 0, double NetMBs = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<ProcessUsage>? Children = null, int ParentPid = 0);
 
 /// <summary>
 /// Per-app usage, every instance of an executable rolled into one row (chrome × 30 → one "chrome").
-/// All processes come from one NtQuerySystemInformation call, like Argus and Task Manager: no handle per
+/// All processes come from one NtQuerySystemInformation call, like Task Manager: no handle per
 /// process, no Process objects, and protected processes (csrss, anti-cheat…) count too. Not thread-safe:
 /// the sampling thread calls it.
 /// </summary>
@@ -88,12 +96,13 @@ public sealed class ProcessMonitor : IDisposable
         public long ReadTransferCount, WriteTransferCount, OtherTransferCount; // bytes, since the process started
     }
 
-    // Kept between samples and grown when the process list outgrows it (Argus' AlignedBuf).
+    // Kept between samples and grown when the process list outgrows it.
     private IntPtr _buffer;
     private int _bufferSize;
 
     // CPU time and image path per process instance: (pid, start time), so a reused PID is a new process.
-    private Dictionary<(int Pid, long Created), (long Cpu, long Read, long Write)> _last = new();
+    private Dictionary<(int Pid, long Created), (long Cpu, long Read, long Write, long Other)> _last = new();
+    private readonly DiskNetTrace _trace = new();
     private long _lastAt = System.Diagnostics.Stopwatch.GetTimestamp();
     private readonly Dictionary<(int Pid, long Created), string?> _paths = new();
     private readonly Dictionary<string, (string? Description, string? Company)> _info = new(StringComparer.OrdinalIgnoreCase);
@@ -104,7 +113,8 @@ public sealed class ProcessMonitor : IDisposable
         long at = System.Diagnostics.Stopwatch.GetTimestamp();
         double seconds = Math.Max(1e-3, (double)(at - _lastAt) / System.Diagnostics.Stopwatch.Frequency);
         double elapsed100ns = seconds * 1e7 * Environment.ProcessorCount;
-        var now = new Dictionary<(int, long), (long, long, long)>(_last.Count + 16);
+        var now = new Dictionary<(int, long), (long, long, long, long)>(_last.Count + 16);
+        var traced = _trace.Take(); // bytes per PID since the last sample, or null without the trace
         var groups = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
         var windowed = WindowedPids();
 
@@ -117,24 +127,33 @@ public sealed class ProcessMonitor : IDisposable
             {
                 var key = (pid, p.CreateTime);
                 long cpuTime = p.UserTime + p.KernelTime;
-                now[key] = (cpuTime, p.ReadTransferCount, p.WriteTransferCount);
+                now[key] = (cpuTime, p.ReadTransferCount, p.WriteTransferCount, p.OtherTransferCount);
                 bool seen = _last.TryGetValue(key, out var prev);
                 string name = NameOf(p);
                 if (!groups.TryGetValue(name, out var g)) groups[name] = g = new Group { Pid = pid, Path = PathOf(key) };
+                double cpu = 0, read = 0, write = 0, io = 0, net = 0;
+                if (seen)
+                {
+                    cpu = Math.Max(0, (cpuTime - prev.Cpu) / elapsed100ns * 100);
+                    double readBytes = Math.Max(0, p.ReadTransferCount - prev.Read), writeBytes = Math.Max(0, p.WriteTransferCount - prev.Write);
+                    io = (readBytes + writeBytes + Math.Max(0, p.OtherTransferCount - prev.Other)) / seconds / 1048576.0;
+                    if (traced == null) (read, write) = (readBytes / seconds / 1048576.0, writeBytes / seconds / 1048576.0);
+                }
+                if (traced != null && traced.TryGetValue(pid, out var bytes))
+                    (read, write, net) = (bytes.DiskRead / seconds / 1048576.0, bytes.DiskWrite / seconds / 1048576.0, bytes.Net / seconds / 1048576.0);
+                double ram = (ulong)p.WorkingSetSize / 1048576.0, gpu = gpuByPid.GetValueOrDefault(pid);
+                bool windowedPid = windowed.Contains(pid);
+
                 g.Count++;
                 g.Threads += (int)p.NumberOfThreads;
                 g.Handles += (int)p.HandleCount;
                 if (p.CreateTime > 0 && (g.Created == 0 || p.CreateTime < g.Created)) g.Created = p.CreateTime;
-                if (seen)
-                {
-                    g.Cpu += Math.Max(0, (cpuTime - prev.Cpu) / elapsed100ns * 100);
-                    g.Read += Math.Max(0, p.ReadTransferCount - prev.Read) / seconds / 1048576.0;
-                    g.Write += Math.Max(0, p.WriteTransferCount - prev.Write) / seconds / 1048576.0;
-                }
-                g.Ram += (ulong)p.WorkingSetSize / 1048576.0;
-                g.Gpu += gpuByPid.GetValueOrDefault(pid);
+                g.Cpu += cpu; g.Read += read; g.Write += write; g.Io += io; g.Net += net; g.Ram += ram; g.Gpu += gpu;
                 g.Fps = Math.Max(g.Fps, fpsByPid.GetValueOrDefault(pid)); // frames don't add up across an app's processes: its rate is its busiest window's
-                g.HasWindow |= windowed.Contains(pid);
+                g.HasWindow |= windowedPid;
+                g.Members.Add(new ProcessUsage(name, 1, Math.Min(100, cpu), ram, Math.Min(100, gpu), g.Path, null, null, 0, pid, read, write, windowedPid,
+                    (int)p.NumberOfThreads, (int)p.HandleCount, p.CreateTime > 0 ? DateTime.FromFileTime(p.CreateTime) : null, io, net,
+                    ParentPid: (int)p.InheritedFromUniqueProcessId));
             }
             if (p.NextEntryOffset == 0) break;
             entry += (int)p.NextEntryOffset;
@@ -149,7 +168,8 @@ public sealed class ProcessMonitor : IDisposable
             var g = kv.Value;
             var (description, company) = g.Path is { } path ? InfoOf(path) : (null, null);
             return new ProcessUsage(kv.Key, g.Count, Math.Min(100, g.Cpu), g.Ram, Math.Min(100, g.Gpu), g.Path, description, company, g.Fps, g.Pid, g.Read, g.Write, g.HasWindow,
-                g.Threads, g.Handles, g.Created > 0 ? DateTime.FromFileTime(g.Created) : null);
+                g.Threads, g.Handles, g.Created > 0 ? DateTime.FromFileTime(g.Created) : null, g.Io, g.Net,
+                g.Members.OrderByDescending(m => m.Cpu).ThenByDescending(m => m.RamMB).ToList());
         }).ToList();
     }
 
@@ -157,14 +177,15 @@ public sealed class ProcessMonitor : IDisposable
     {
         public int Count, Pid, Threads, Handles;
         public long Created; // FILETIME
-        public double Cpu, Ram, Gpu, Fps, Read, Write;
+        public double Cpu, Ram, Gpu, Fps, Read, Write, Io, Net;
+        public readonly List<ProcessUsage> Members = new();
         public string? Path;
         public bool HasWindow;
     }
 
     /// <summary>
-    /// The processes with a visible top-level window that would get a taskbar button — what Task Manager and Argus
-    /// call apps. Style bits only: asking for a title would send our own windows a message from this thread.
+    /// The processes with a visible top-level window that would get a taskbar button — what Task Manager
+    /// calls apps. Style bits only: asking for a title would send our own windows a message from this thread.
     /// </summary>
     private static HashSet<int> WindowedPids()
     {
@@ -207,6 +228,7 @@ public sealed class ProcessMonitor : IDisposable
 
     public void Dispose()
     {
+        _trace.Dispose();
         if (_buffer != IntPtr.Zero) Marshal.FreeHGlobal(_buffer);
         _buffer = IntPtr.Zero;
     }
@@ -274,4 +296,78 @@ public sealed class ProcessMonitor : IDisposable
            .Concat(all.OrderByDescending(p => p.Gpu).Take(15).Where(p => p.Gpu > 0))
            .Concat(all.OrderByDescending(p => p.Fps).Take(3).Where(p => p.Fps >= 1))
            .DistinctBy(p => p.Name).ToList();
+}
+
+/// <summary>
+/// Disk and network bytes per process, the way Resource Monitor gets them: a kernel ETW session sees each
+/// disk transfer and each TCP and UDP send and receive with the process it belongs to. The process counters can't
+/// tell these apart (a socket's and a file's bytes land in the same Read and Write). Needs admin; without it
+/// <see cref="Take"/> returns null and the table falls back to the counters. Writes the cache flushes later show up
+/// under System, as in Task Manager.
+/// </summary>
+internal sealed class DiskNetTrace : IDisposable
+{
+    private const string SessionName = "Sysoptimizer-IO";
+    private TraceEventSession? _session;
+    private readonly object _gate = new();
+    private Dictionary<int, (long DiskRead, long DiskWrite, long Net)> _bytes = new();
+    private volatile bool _running;
+
+    public DiskNetTrace()
+    {
+        var thread = new Thread(Listen) { IsBackground = true, Name = "Disk and network (ETW)" };
+        thread.Start();
+    }
+
+    private void Listen()
+    {
+        try
+        {
+            // Windows 8 and later allow kernel sessions under a name of their own, beside the one other tools use.
+            _session = new TraceEventSession(SessionName) { StopOnDispose = true };
+            _session.EnableKernelProvider(KernelTraceEventParser.Keywords.DiskIO | KernelTraceEventParser.Keywords.NetworkTCPIP);
+            var kernel = _session.Source.Kernel;
+            kernel.DiskIORead += e => Add(e.ProcessID, e.TransferSize, 0, 0);
+            kernel.DiskIOWrite += e => Add(e.ProcessID, 0, e.TransferSize, 0);
+            kernel.TcpIpSend += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.TcpIpRecv += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.TcpIpSendIPV6 += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.TcpIpRecvIPV6 += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.UdpIpSend += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.UdpIpRecv += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.UdpIpSendIPV6 += e => Add(e.ProcessID, 0, 0, e.size);
+            kernel.UdpIpRecvIPV6 += e => Add(e.ProcessID, 0, 0, e.size);
+            _running = true;
+            _session.Source.Process(); // until disposed
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or COMException)
+        {
+            AppLog.Write($"Disk and network per app: no ETW session ({ex.Message}); disk columns count every read and write");
+        }
+        _running = false;
+    }
+
+    private void Add(int pid, long read, long write, long net)
+    {
+        if (pid < 0) return;
+        lock (_gate)
+        {
+            var b = _bytes.GetValueOrDefault(pid);
+            _bytes[pid] = (b.DiskRead + read, b.DiskWrite + write, b.Net + net);
+        }
+    }
+
+    /// <summary>The bytes since the last call, by PID; null while the session isn't running.</summary>
+    public Dictionary<int, (long DiskRead, long DiskWrite, long Net)>? Take()
+    {
+        if (!_running) return null;
+        lock (_gate)
+        {
+            var taken = _bytes;
+            _bytes = new();
+            return taken;
+        }
+    }
+
+    public void Dispose() => _session?.Dispose();
 }

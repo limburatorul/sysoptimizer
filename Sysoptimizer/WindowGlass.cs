@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace Sysoptimizer;
 
-/// <summary>Acrylic backdrop and theme-colored title bar, shared by every window (see vault Branding/Aplicatii, WPF section).</summary>
+/// <summary>Mica backdrop and a title bar in the light or dark appearance, shared by every window.</summary>
 public static class WindowGlass
 {
     [DllImport("dwmapi.dll")]
@@ -18,13 +18,10 @@ public static class WindowGlass
     private struct Margins { public int Left, Right, Top, Bottom; }
 
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private const int DWMWA_BORDER_COLOR = 34;
-    private const int DWMWA_CAPTION_COLOR = 35;
-    private const int DWMWA_TEXT_COLOR = 36;
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
-    private const int DWMSBT_ACRYLIC = 3;
+    private const int DWMSBT_MAINWINDOW = 2; // Mica
 
-    public static void EnableAcrylic(Window window)
+    public static void EnableMica(Window window)
     {
         var hwndSource = (HwndSource)PresentationSource.FromVisual(window)!;
         IntPtr hwnd = hwndSource.Handle;
@@ -36,25 +33,19 @@ public static class WindowGlass
         var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
         DwmExtendFrameIntoClientArea(hwnd, ref margins);
 
-        int dark = 1;
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
-
-        int backdrop = DWMSBT_ACRYLIC;
+        // Mica: the quiet, desktop-tinted material Windows 11 uses for app backgrounds, the nearest thing to a Mac
+        // sidebar's vibrancy. The sidebar is transparent over it; the content sits on an opaque surface.
+        int backdrop = DWMSBT_MAINWINDOW;
         DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
 
         ApplyChrome(window);
     }
 
-    /// <summary>Title bar colors follow the active theme (Windows 11); Glass keeps the system look.</summary>
+    /// <summary>The title bar and Mica in the appearance in use (Windows 11); re-run when it changes.</summary>
     public static void ApplyChrome(Window window)
     {
         if (PresentationSource.FromVisual(window) is not HwndSource source) return;
-        var caption = ThemeManager.Current.Caption;
-        int background = caption?.Background ?? unchecked((int)0xFFFFFFFF);
-        int text = caption?.Text ?? unchecked((int)0xFFFFFFFF);
-        int border = caption?.Border ?? unchecked((int)0xFFFFFFFF);
-        DwmSetWindowAttribute(source.Handle, DWMWA_CAPTION_COLOR, ref background, sizeof(int));
-        DwmSetWindowAttribute(source.Handle, DWMWA_TEXT_COLOR, ref text, sizeof(int));
-        DwmSetWindowAttribute(source.Handle, DWMWA_BORDER_COLOR, ref border, sizeof(int));
+        int dark = ThemeManager.IsDark ? 1 : 0;
+        DwmSetWindowAttribute(source.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
     }
 }

@@ -83,7 +83,7 @@ public sealed class WhatsNewWindow : Window
         FontSize = 13;
         SetResourceReference(FontFamilyProperty, "UiFont");
         SetResourceReference(ForegroundProperty, "TextPrimary");
-        SourceInitialized += (_, _) => WindowGlass.EnableAcrylic(this);
+        SourceInitialized += (_, _) => WindowGlass.EnableMica(this);
         ThemeManager.ThemeChanged += OnThemeChanged;
         Closed += (_, _) => ThemeManager.ThemeChanged -= OnThemeChanged;
         PreviewKeyDown += (_, e) =>

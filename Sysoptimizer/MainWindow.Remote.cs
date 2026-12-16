@@ -523,7 +523,7 @@ public partial class MainWindow
             Background = System.Windows.Media.Brushes.Transparent, Content = card,
         };
         window.SetResourceReference(Window.ForegroundProperty, "TextPrimary");
-        window.SourceInitialized += (_, _) => WindowGlass.EnableAcrylic(window);
+        window.SourceInitialized += (_, _) => WindowGlass.EnableMica(window);
         return window;
     }
 

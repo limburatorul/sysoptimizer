@@ -1,0 +1,498 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LibreHardwareMonitor.Hardware;
+
+namespace Sysoptimizer.Services;
+
+// --- What the user sets up, saved as fans.json next to the history ---
+
+/// <summary>A point of a graph curve: at this temperature, the fans run this fast.</summary>
+public sealed record FanPoint(double TempC, double Percent);
+
+/// <summary>
+/// A curve turns temperatures into a fan speed. "graph": one sensor through points joined by straight lines.
+/// "linear": a straight line from (LowTemp, LowPercent) to (HighTemp, HighPercent). "trigger": LowPercent until the
+/// sensor reaches HighTemp, HighPercent until it falls back to LowTemp. "target": speeds up while the sensor is over
+/// TargetTemp and slows down once it's under it, between LowPercent and HighPercent. "sync": another fan's speed,
+/// plus an offset. "mix": other curves combined (the highest, lowest or average). "flat": one speed.
+/// </summary>
+public sealed class FanCurve
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "Curve";
+    public string Kind { get; set; } = "graph";
+    /// <summary>The temperature sensor's LibreHardwareMonitor identifier, "/amdcpu/0/temperature/2".</summary>
+    public string? Sensor { get; set; }
+    public List<FanPoint> Points { get; set; } = new() { new(30, 20), new(50, 35), new(70, 65), new(85, 100) };
+    /// <summary>The temperature has to move this far before the speed follows: no hunting around a point.</summary>
+    public double HysteresisC { get; set; } = 2;
+    /// <summary>Seconds to go from 0 to 100%: a short spike doesn't spin the fans up and down.</summary>
+    public double ResponseSeconds { get; set; } = 3;
+    public double FlatPercent { get; set; } = 50;
+    public double LowTemp { get; set; } = 45;
+    public double HighTemp { get; set; } = 75;
+    public double LowPercent { get; set; } = 30;
+    public double HighPercent { get; set; } = 100;
+    public double TargetTemp { get; set; } = 65;
+    /// <summary>"target": how fast it changes the speed, in % a second.</summary>
+    public double TargetStep { get; set; } = 2;
+    /// <summary>"sync": the fan control it copies, and what it adds (or takes away, below 0).</summary>
+    public string? SyncControl { get; set; }
+    public double SyncOffset { get; set; }
+    public string MixFunction { get; set; } = "max";
+    public List<Guid> MixOf { get; set; } = new();
+}
+
+/// <summary>What one fan header (or the graphics card's fan) does.</summary>
+public sealed class FanAssignment
+{
+    /// <summary>"bios": the board's own control, untouched. "fixed": Percent. "curve": the curve's speed.</summary>
+    public string Mode { get; set; } = "bios";
+    public double Percent { get; set; } = 50;
+    public Guid? Curve { get; set; }
+    /// <summary>The slowest it may go while it runs: below this a fan may stall.</summary>
+    public double MinPercent { get; set; }
+    /// <summary>Below this the fan stops altogether (0 = never stops), as zero-RPM modes do.</summary>
+    public double StopBelowPercent { get; set; }
+    public string? Name { get; set; }
+    /// <summary>Left off the page (an empty header, a pump that reads no speed); what it does doesn't change.</summary>
+    public bool Hidden { get; set; }
+}
+
+public sealed class FanProfile
+{
+    public string Name { get; set; } = "Default";
+    public List<FanCurve> Curves { get; set; } = new();
+    /// <summary>By the control's identifier, "/lpc/nct6798d/0/control/1".</summary>
+    public Dictionary<string, FanAssignment> Controls { get; set; } = new();
+}
+
+public sealed class FanSettings
+{
+    /// <summary>Off: every fan is the board's and the card's, as if Sysoptimizer weren't there.</summary>
+    public bool Enabled { get; set; }
+    public string Active { get; set; } = "Default";
+    /// <summary>A temperature shown as a number in the tray, in TrayColor ("#RRGGBB"; null: black or white, as the taskbar).</summary>
+    public string? TraySensor { get; set; }
+    public string? TrayColor { get; set; }
+    public List<FanProfile> Profiles { get; set; } = new() { new() };
+
+    [JsonIgnore] public FanProfile Profile => Profiles.FirstOrDefault(p => p.Name == Active) ?? Profiles[0];
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static string File => Path.Combine(Path.GetDirectoryName(HistoryStore.Folder)!, "fans.json");
+
+    public static FanSettings Load()
+    {
+        try
+        {
+            if (System.IO.File.Exists(File) && JsonSerializer.Deserialize<FanSettings>(System.IO.File.ReadAllText(File), Json) is { Profiles.Count: > 0 } saved) return saved;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException) { AppLog.Write($"Fans: settings unreadable, starting fresh — {ex.Message}"); }
+        return new FanSettings();
+    }
+
+    public void Save() => System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Json));
+
+    public FanSettings Clone() => JsonSerializer.Deserialize<FanSettings>(JsonSerializer.Serialize(this, Json), Json)!;
+}
+
+// --- The arithmetic, kept apart so the self-tests can check it ---
+
+public static class FanMath
+{
+    /// <summary>The speed at a temperature: straight lines between the points, flat beyond the first and the last.</summary>
+    public static double Graph(IReadOnlyList<FanPoint> points, double tempC)
+    {
+        if (points.Count == 0) return 100;
+        var sorted = points.OrderBy(p => p.TempC).ToList();
+        if (tempC <= sorted[0].TempC) return sorted[0].Percent;
+        if (tempC >= sorted[^1].TempC) return sorted[^1].Percent;
+        for (int i = 1; i < sorted.Count; i++)
+            if (tempC <= sorted[i].TempC)
+            {
+                var (a, b) = (sorted[i - 1], sorted[i]);
+                return b.TempC == a.TempC ? b.Percent : a.Percent + (b.Percent - a.Percent) * (tempC - a.TempC) / (b.TempC - a.TempC);
+            }
+        return sorted[^1].Percent;
+    }
+
+    /// <summary>The temperature the curve goes by: it follows the sensor only once it has moved by the hysteresis.</summary>
+    public static double Hysteresis(double? heldC, double nowC, double hysteresisC) =>
+        heldC is { } held && Math.Abs(nowC - held) < hysteresisC ? held : nowC;
+
+    /// <summary>One step toward the target, no faster than 0 to 100% in the response time.</summary>
+    public static double Approach(double? current, double target, double responseSeconds, double elapsedSeconds)
+    {
+        if (current is not { } now || responseSeconds <= 0) return target;
+        double step = 100 / responseSeconds * elapsedSeconds;
+        return target > now ? Math.Min(target, now + step) : Math.Max(target, now - step);
+    }
+
+    /// <summary>A trigger's state: on from the load temperature up, off from the idle one down, as it was in between.</summary>
+    public static bool Trigger(bool wasOn, double tempC, double idleC, double loadC) => tempC >= loadC || (wasOn && tempC > idleC);
+
+    /// <summary>One step of a target: faster while over the target, slower once under it by the hysteresis, held in between.</summary>
+    public static double Target(double current, double tempC, double targetC, double hysteresisC, double step, double min, double max) =>
+        Math.Clamp(tempC > targetC ? current + step : tempC < targetC - hysteresisC ? current - step : current, Math.Min(min, max), Math.Max(min, max));
+
+    public static double Mix(string function, IReadOnlyCollection<double> values) => values.Count == 0 ? 100 : function switch
+    {
+        "min" => values.Min(),
+        "average" => values.Average(),
+        _ => values.Max(),
+    };
+
+    /// <summary>A fan's speed from its curve's: stopped below the stop line, never slower than its minimum while it runs.</summary>
+    public static double Shape(double percent, double minPercent, double stopBelowPercent) =>
+        Math.Clamp(stopBelowPercent > 0 && percent < stopBelowPercent ? 0 : Math.Max(percent, minPercent), 0, 100);
+}
+
+// --- What is read, for the page ---
+
+public sealed record FanSensor(string Id, string Name, string Group, double Value);
+
+/// <param name="Rpm">The fan header's speed reading, when the board pairs one with it (NaN otherwise).</param>
+/// <param name="Percent">What the control is set to now (the board's own setting in "bios").</param>
+public sealed record FanControlState(string Id, string Name, string Group, double Rpm, double Percent);
+
+/// <param name="Curves">Each curve's speed now, by its id.</param>
+public sealed record FanSnapshot(List<FanControlState> Controls, List<FanSensor> Temperatures, Dictionary<Guid, double> Curves, string? Error);
+
+/// <summary>
+/// Sysoptimizer's fan control, in the spirit of FanControl (none of its code): LibreHardwareMonitor reads the
+/// temperatures and drives the board's Super I/O fan headers and the graphics card's fan, once a second, on a
+/// thread of its own. While it's off, or once it stops, every fan goes back to the board's and the card's own
+/// control (SetDefault) — the one thing that must never be skipped.
+/// </summary>
+public sealed class FanService : IDisposable
+{
+    private readonly Computer _computer = new() { IsCpuEnabled = true, IsGpuEnabled = true, IsMotherboardEnabled = true, IsControllerEnabled = true, IsStorageEnabled = true };
+    private readonly Thread _thread;
+    private readonly HashSet<ISensor> _driven = new(); // the controls set by software, to hand back
+    private readonly Dictionary<Guid, double> _held = new(), _output = new();
+    private readonly Dictionary<string, double> _lastSet = new();
+    private volatile FanSettings _settings;
+    private volatile bool _stop;
+    private volatile FanSnapshot? _latest;
+    private DateTime _lastTick = DateTime.UtcNow;
+    private readonly object _gate = new();
+    private AmdFan? _amd;
+    /// <summary>Its fan goes through ADLX: LibreHardwareMonitor's setting is ignored on Radeon RX 7000 and 9000.</summary>
+    private bool ByAdlx(ISensor control) => _amd != null && control.Identifier.ToString().StartsWith("/gpu-amd/0/");
+
+    public FanService(FanSettings settings)
+    {
+        _settings = settings.Clone();
+        _thread = new Thread(Run) { IsBackground = true, Name = "Fans", Priority = ThreadPriority.AboveNormal };
+        _thread.Start();
+    }
+
+    /// <summary>The newest reading, or null until the hardware is open (a second or two).</summary>
+    public FanSnapshot? Latest => _latest;
+
+    /// <summary>Takes a copy of the settings: the next tick goes by them.</summary>
+    public void Use(FanSettings settings) => _settings = settings.Clone();
+
+    private void Run()
+    {
+        try { _computer.Open(); }
+        catch (Exception ex)
+        {
+            _latest = new FanSnapshot(new(), new(), new(), $"couldn't open the sensors — {ex.Message}");
+            AppLog.Write($"Fans: {ex}");
+            return;
+        }
+        if (_computer.Hardware.Any(h => h.HardwareType == HardwareType.GpuAmd)) _amd = AmdFan.Open();
+        while (!_stop)
+        {
+            try { lock (_gate) if (!_stop) Tick(); }
+            catch (Exception ex) // a sensor that throws must not leave the fans where they were: hand them back
+            {
+                AppLog.Write($"Fans: {ex}");
+                lock (_gate) HandBack();
+                _latest = (_latest ?? new FanSnapshot(new(), new(), new(), null)) with { Error = ex.Message };
+            }
+            Thread.Sleep(1000);
+        }
+    }
+
+    private void Tick()
+    {
+        var now = DateTime.UtcNow;
+        double elapsed = Math.Clamp((now - _lastTick).TotalSeconds, 0.1, 5);
+        _lastTick = now;
+
+        var temperatures = new List<FanSensor>();
+        var controls = new List<(ISensor Control, ISensor? Fan, string Group)>();
+        void Walk(IHardware hardware, string group)
+        {
+            hardware.Update();
+            foreach (var s in hardware.Sensors)
+            {
+                if (s.SensorType == SensorType.Temperature && s.Value is { } t && t > 0 && t < 150 && !s.Name.Contains("Warning") && !s.Name.Contains("Critical"))
+                    temperatures.Add(new FanSensor(s.Identifier.ToString(), s.Name, group, t));
+                if (s.SensorType == SensorType.Control && s.Control != null)
+                    controls.Add((s, hardware.Sensors.FirstOrDefault(f => f.SensorType == SensorType.Fan && f.Index == s.Index), group));
+            }
+            foreach (var sub in hardware.SubHardware) Walk(sub, hardware.HardwareType == HardwareType.Motherboard ? hardware.Name : group);
+        }
+        foreach (var hardware in _computer.Hardware) Walk(hardware, hardware.Name);
+
+        var settings = _settings;
+        var profile = settings.Profile;
+        var temps = temperatures.ToDictionary(t => t.Id, t => t.Value);
+
+        var speeds = controls.Where(c => c.Control.Value != null).ToDictionary(c => c.Control.Identifier.ToString(), c => (double)c.Control.Value!.Value);
+        // Each curve once per tick, mixes after what they mix; a loop of mixes reads as 100%.
+        var done = new Dictionary<Guid, double>();
+        double Curve(FanCurve curve, int depth)
+        {
+            if (done.TryGetValue(curve.Id, out var known)) return known;
+            // A sensor that's gone (unplugged, renamed) runs the fans flat out rather than leaving them idle.
+            double? temp = curve.Sensor != null && temps.TryGetValue(curve.Sensor, out var sensed) ? sensed : null;
+            double t = temp ?? 0;
+            double previous = _output.TryGetValue(curve.Id, out var o) ? o : double.NaN;
+            double target = depth > 8 ? 100 : curve.Kind switch
+            {
+                "flat" => curve.FlatPercent,
+                "sync" => curve.SyncControl != null && speeds.TryGetValue(curve.SyncControl, out var other) ? Math.Clamp(other + curve.SyncOffset, 0, 100) : 100,
+                _ when temp == null => 100,
+                "linear" => FanMath.Graph(new[] { new FanPoint(curve.LowTemp, curve.LowPercent), new FanPoint(curve.HighTemp, curve.HighPercent) },
+                                          _held[curve.Id] = FanMath.Hysteresis(_held.TryGetValue(curve.Id, out var lh) ? lh : null, t, curve.HysteresisC)),
+                "trigger" => FanMath.Trigger(previous == curve.HighPercent, t, curve.LowTemp, curve.HighTemp) ? curve.HighPercent : curve.LowPercent,
+                "target" => FanMath.Target(double.IsNaN(previous) ? curve.LowPercent : previous, t, curve.TargetTemp, curve.HysteresisC, curve.TargetStep * elapsed, curve.LowPercent, curve.HighPercent),
+                "mix" => FanMath.Mix(curve.MixFunction, curve.MixOf.Select(id => profile.Curves.FirstOrDefault(c => c.Id == id))
+                                                      .Where(c => c != null).Select(c => Curve(c!, depth + 1)).ToList()),
+                _ => FanMath.Graph(curve.Points, _held[curve.Id] = FanMath.Hysteresis(_held.TryGetValue(curve.Id, out var h) ? h : null, t, curve.HysteresisC)),
+            };
+            double value = curve.Kind is "graph" or "linear" ? FanMath.Approach(double.IsNaN(previous) ? null : previous, target, curve.ResponseSeconds, elapsed) : target;
+            _output[curve.Id] = value;
+            return done[curve.Id] = value;
+        }
+        foreach (var curve in profile.Curves) Curve(curve, 0);
+
+        var states = new List<FanControlState>();
+        foreach (var (control, fan, group) in controls)
+        {
+            string id = control.Identifier.ToString();
+            var assignment = settings.Enabled && profile.Controls.TryGetValue(id, out var a) ? a : null;
+            double? wanted = assignment?.Mode switch
+            {
+                "fixed" => assignment.Percent,
+                "curve" when assignment.Curve is { } cid && done.TryGetValue(cid, out var v) => v,
+                "curve" => 100, // its curve was deleted: safe, not silent
+                _ => null,
+            };
+            if (wanted is { } w)
+            {
+                double set = FanMath.Shape(w, assignment!.MinPercent, assignment.StopBelowPercent);
+                // Every change, and every 10 s anyway: some boards drift back to their own setting.
+                if (ByAdlx(control))
+                {
+                    _amd!.Set(set); // the driver keeps it: no need to write it again
+                    _driven.Add(control);
+                }
+                else if (!_lastSet.TryGetValue(id, out var last) || Math.Abs(last - set) >= 0.5 || now.Second % 10 == 0)
+                {
+                    control.Control!.SetSoftware((float)set);
+                    _lastSet[id] = set;
+                    _driven.Add(control);
+                }
+            }
+            else if (_driven.Remove(control))
+            {
+                if (ByAdlx(control)) _amd!.HandBack(); else control.Control!.SetDefault();
+                _lastSet.Remove(id);
+            }
+            states.Add(new FanControlState(id, control.Name.Replace("#", "").Replace("  ", " "), group,
+                fan?.Value is { } rpm ? rpm : double.NaN, control.Value is { } pct ? pct : double.NaN));
+        }
+        _latest = new FanSnapshot(states, temperatures, done, null);
+    }
+
+    /// <summary>Every control Sysoptimizer set goes back to the board's and the card's own control.</summary>
+    private void HandBack()
+    {
+        foreach (var control in _driven)
+            try { if (ByAdlx(control)) _amd!.HandBack(); else control.Control?.SetDefault(); }
+            catch (Exception ex) { AppLog.Write($"Fans: couldn't hand {control.Name} back — {ex.Message}"); }
+        _driven.Clear();
+        _lastSet.Clear();
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_stop) return; // the window's Closed and the app's Exit both end it
+            _stop = true;
+            HandBack();
+            _amd?.Dispose();
+            _computer.Close();
+        }
+    }
+}
+
+/// <summary>
+/// The fan of an AMD Radeon RX 7000 or 9000 through ADLX (amdadlx64.dll, installed with the driver; the SDK is
+/// MIT): LibreHardwareMonitor's setting is ignored on these cards. The card only takes a fan curve, so a speed is
+/// written as a curve flat at that speed. The curve and Zero RPM as they were go to a file before the first
+/// change and come back on HandBack, or on the next start after a crash: the driver keeps them across restarts.
+/// Called from the fan thread only. ADLX is C interfaces: a pointer to a table of function pointers.
+/// </summary>
+internal sealed unsafe class AmdFan : IDisposable
+{
+    private record struct Range(int Min, int Max, int Step);
+    private sealed record Backup(int[] Speeds, int[] Temps, bool ZeroRpm);
+
+    private static readonly string BackupFile = Path.Combine(Path.GetDirectoryName(HistoryStore.Folder)!, "amd-fan-backup.json");
+    private readonly nint _lib, _gpu, _tuning;
+    private readonly Range _speed;
+    private readonly bool _zeroRpmSupported;
+    private int? _set;
+
+    private static void** Vtbl(nint obj) => *(void***)obj;
+    private static int Check(int result, string what) => result == 0 ? 0 : throw new InvalidOperationException($"ADLX {what} failed ({result})");
+    private static void Release(nint obj) { if (obj != 0) ((delegate* unmanaged<nint, long>)Vtbl(obj)[1])(obj); }
+
+    /// <summary>The first AMD card whose fan ADLX lets software tune, or null (no AMD driver, an older card).</summary>
+    public static AmdFan? Open()
+    {
+        if (!NativeLibrary.TryLoad("amdadlx64.dll", out var lib)) return null;
+        try { return new AmdFan(lib); }
+        catch (Exception ex) when (ex is InvalidOperationException or EntryPointNotFoundException)
+        {
+            AppLog.Write($"Fans: AMD card fan not available — {ex.Message}");
+            ((delegate* unmanaged[Cdecl]<int>)NativeLibrary.GetExport(lib, "ADLXTerminate"))();
+            NativeLibrary.Free(lib);
+            return null;
+        }
+    }
+
+    private AmdFan(nint lib)
+    {
+        _lib = lib;
+        ulong version;
+        Check(((delegate* unmanaged[Cdecl]<ulong*, int>)NativeLibrary.GetExport(lib, "ADLXQueryFullVersion"))(&version), "version");
+        nint system;
+        Check(((delegate* unmanaged[Cdecl]<ulong, nint*, int>)NativeLibrary.GetExport(lib, "ADLXInitialize"))(version, &system), "start");
+        nint list, services;
+        Check(((delegate* unmanaged<nint, nint*, int>)Vtbl(system)[1])(system, &list), "GPU list"); // GetGPUs
+        Check(((delegate* unmanaged<nint, nint*, int>)Vtbl(system)[8])(system, &services), "tuning"); // GetGPUTuningServices
+        try
+        {
+            uint count = ((delegate* unmanaged<nint, uint>)Vtbl(list)[3])(list); // Size
+            for (uint i = 0; i < count && _tuning == 0; i++)
+            {
+                nint gpu;
+                if (((delegate* unmanaged<nint, uint, nint*, int>)Vtbl(list)[11])(list, i, &gpu) != 0) continue; // At_GPUList
+                byte supported = 0;
+                nint tuning = 0;
+                if (((delegate* unmanaged<nint, nint, byte*, int>)Vtbl(services)[10])(services, gpu, &supported) == 0 && supported != 0 // IsSupportedManualFanTuning
+                    && ((delegate* unmanaged<nint, nint, nint*, int>)Vtbl(services)[16])(services, gpu, &tuning) == 0) // GetManualFanTuning
+                {
+                    (_gpu, _tuning) = (gpu, tuning);
+                }
+                else Release(gpu);
+            }
+        }
+        finally { Release(list); Release(services); }
+        if (_tuning == 0) throw new InvalidOperationException("no card lets software tune its fan");
+        Range speed, temp;
+        Check(((delegate* unmanaged<nint, Range*, Range*, int>)Vtbl(_tuning)[3])(_tuning, &speed, &temp), "ranges"); // GetFanTuningRanges
+        _speed = speed;
+        byte zero = 0;
+        _zeroRpmSupported = ((delegate* unmanaged<nint, byte*, int>)Vtbl(_tuning)[8])(_tuning, &zero) == 0 && zero != 0; // IsSupportedZeroRPM
+        if (File.Exists(BackupFile)) HandBack(); // the last run ended without handing the card back
+    }
+
+    /// <summary>The curve's points: (speed, temperature) for each, in the card's order.</summary>
+    private List<(int Speed, int Temp)> States(out nint list)
+    {
+        nint l;
+        Check(((delegate* unmanaged<nint, nint*, int>)Vtbl(_tuning)[4])(_tuning, &l), "fan curve"); // GetFanTuningStates
+        list = l;
+        var states = new List<(int, int)>();
+        uint count = ((delegate* unmanaged<nint, uint>)Vtbl(l)[3])(l);
+        for (uint i = 0; i < count; i++)
+        {
+            nint state;
+            Check(((delegate* unmanaged<nint, uint, nint*, int>)Vtbl(l)[11])(l, i, &state), "fan point");
+            int speed, temp;
+            ((delegate* unmanaged<nint, int*, int>)Vtbl(state)[3])(state, &speed); // GetFanSpeed
+            ((delegate* unmanaged<nint, int*, int>)Vtbl(state)[5])(state, &temp); // GetTemperature
+            Release(state);
+            states.Add((speed, temp));
+        }
+        return states;
+    }
+
+    private bool ZeroRpm()
+    {
+        byte on = 0;
+        if (_zeroRpmSupported) ((delegate* unmanaged<nint, byte*, int>)Vtbl(_tuning)[9])(_tuning, &on); // GetZeroRPMState
+        return on != 0;
+    }
+
+    private void Write(IReadOnlyList<int> speeds, IReadOnlyList<int>? temps, bool zeroRpm)
+    {
+        States(out var list);
+        try
+        {
+            uint count = ((delegate* unmanaged<nint, uint>)Vtbl(list)[3])(list);
+            for (uint i = 0; i < count && i < speeds.Count; i++)
+            {
+                nint state;
+                Check(((delegate* unmanaged<nint, uint, nint*, int>)Vtbl(list)[11])(list, i, &state), "fan point");
+                ((delegate* unmanaged<nint, int, int>)Vtbl(state)[4])(state, speeds[(int)i]); // SetFanSpeed
+                if (temps != null) ((delegate* unmanaged<nint, int, int>)Vtbl(state)[6])(state, temps[(int)i]); // SetTemperature
+                Release(state);
+            }
+            // Zero RPM first: with it on, the card stops the fan below its own threshold whatever the curve says.
+            if (_zeroRpmSupported) ((delegate* unmanaged<nint, byte, int>)Vtbl(_tuning)[10])(_tuning, zeroRpm ? (byte)1 : (byte)0);
+            int bad;
+            Check(((delegate* unmanaged<nint, nint, int*, int>)Vtbl(_tuning)[6])(_tuning, list, &bad), $"fan curve check (point {bad})"); // IsValidFanTuningStates
+            Check(((delegate* unmanaged<nint, nint, int>)Vtbl(_tuning)[7])(_tuning, list), "fan curve"); // SetFanTuningStates
+        }
+        finally { Release(list); }
+    }
+
+    /// <summary>The fan at this speed, as near as the card allows (its range is often 15 or 20% and up).</summary>
+    public void Set(double percent)
+    {
+        int speed = (int)Math.Round(Math.Clamp(percent, _speed.Min, _speed.Max));
+        if (_set == speed) return;
+        if (!File.Exists(BackupFile))
+        {
+            var before = States(out var list);
+            Release(list);
+            File.WriteAllText(BackupFile, JsonSerializer.Serialize(new Backup(before.Select(s => s.Speed).ToArray(), before.Select(s => s.Temp).ToArray(), ZeroRpm())));
+        }
+        int points = States(out var l).Count;
+        Release(l);
+        Write(Enumerable.Repeat(speed, points).ToList(), null, zeroRpm: false);
+        _set = speed;
+    }
+
+    /// <summary>The card's curve and Zero RPM as they were before Sysoptimizer changed them.</summary>
+    public void HandBack()
+    {
+        _set = null;
+        if (!File.Exists(BackupFile)) return;
+        var backup = JsonSerializer.Deserialize<Backup>(File.ReadAllText(BackupFile))!;
+        Write(backup.Speeds, backup.Temps, backup.ZeroRpm);
+        File.Delete(BackupFile);
+    }
+
+    public void Dispose()
+    {
+        Release(_tuning);
+        Release(_gpu);
+        ((delegate* unmanaged[Cdecl]<int>)NativeLibrary.GetExport(_lib, "ADLXTerminate"))();
+        NativeLibrary.Free(_lib);
+    }
+}

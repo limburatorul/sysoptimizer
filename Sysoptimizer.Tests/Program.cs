@@ -651,6 +651,21 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
     Check(parsed && heads.All(h => pictures.Contains($"Sysoptimizer.WhatsNew.{h[0].Trim()}.jpg") || pictures.Contains($"Sysoptimizer.WhatsNew.m{h[1].Trim()[5..7]}.jpg")), "what's new: every release has a picture");
 }
 
+// Fan curves: the arithmetic that sets how fast the fans spin.
+{
+    var pts = new List<FanPoint> { new(70, 80), new(30, 20), new(50, 40) }; // out of order on purpose
+    Check(FanMath.Graph(pts, 10) == 20 && FanMath.Graph(pts, 95) == 80, "fans: flat before the first point and after the last");
+    Check(FanMath.Graph(pts, 40) == 30 && FanMath.Graph(pts, 60) == 60, "fans: a straight line between points");
+    Check(FanMath.Hysteresis(50, 51.5, 2) == 50 && FanMath.Hysteresis(50, 52, 2) == 52 && FanMath.Hysteresis(null, 47, 2) == 47, "fans: hysteresis holds small moves");
+    Check(FanMath.Approach(20, 100, 4, 1) == 45 && FanMath.Approach(90, 10, 4, 1) == 65 && FanMath.Approach(50, 52, 4, 1) == 52 && FanMath.Approach(null, 70, 4, 1) == 70, "fans: response time limits the step");
+    Check(FanMath.Mix("max", new[] { 30.0, 70 }) == 70 && FanMath.Mix("min", new[] { 30.0, 70 }) == 30 && FanMath.Mix("average", new[] { 30.0, 70 }) == 50 && FanMath.Mix("max", Array.Empty<double>()) == 100, "fans: mixes");
+    Check(FanMath.Shape(10, 25, 0) == 25 && FanMath.Shape(10, 25, 15) == 0 && FanMath.Shape(40, 25, 15) == 40 && FanMath.Shape(130, 0, 0) == 100, "fans: minimum and stop");
+    Check(FanMath.Trigger(false, 64, 50, 65) == false && FanMath.Trigger(false, 65, 50, 65) && FanMath.Trigger(true, 55, 50, 65) && !FanMath.Trigger(true, 50, 50, 65), "fans: a trigger switches at load, back only at idle");
+    Check(FanMath.Target(40, 70, 65, 2, 5, 20, 90) == 45 && FanMath.Target(40, 62, 65, 2, 5, 20, 90) == 35 && FanMath.Target(40, 64, 65, 2, 5, 20, 90) == 40 && FanMath.Target(88, 90, 65, 2, 5, 20, 90) == 90, "fans: a target steps toward holding its temperature, within its limits");
+    var saved = new FanSettings { Enabled = true, Profiles = { new() { Name = "Quiet", Curves = { new() { Name = "CPU", Sensor = "/amdcpu/0/temperature/2" } } } }, Active = "Quiet" }.Clone();
+    Check(saved.Profile.Name == "Quiet" && saved.Profile.Curves[0].Points.Count == 4 && saved.Enabled, "fans: settings survive a save and load");
+}
+
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) failed.");
 try { Directory.Delete(folder, recursive: true); } catch (IOException) { } // today's file is still held open by the writer
 return failures == 0 ? 0 : 1;

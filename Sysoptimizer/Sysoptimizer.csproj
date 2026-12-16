@@ -4,12 +4,14 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
+    <!-- Services/FanService.cs: ADLX, AMD's library for the Radeon fan, is called through its function tables -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Sysoptimizer</AssemblyName>
-    <Version>1.24.0</Version>
+    <Version>2.0.0</Version>
     <Product>Sysoptimizer</Product>
     <AssemblyTitle>Sysoptimizer</AssemblyTitle>
     <Description>A Windows 10/11 tune-up tool that shows what it is about to change, and can change it back</Description>

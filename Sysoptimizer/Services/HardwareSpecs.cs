@@ -8,7 +8,7 @@ namespace Sysoptimizer.Services;
 public sealed record DiskSpec(int Number, string Model, string Kind, double SizeTB);
 
 /// <summary>
-/// What the performance page lists beside the curves, the way Argus does: the processor's cores and caches,
+/// What the performance page lists beside the curves: the processor's cores and caches,
 /// the memory's type, speed and slots, each disk's model and kind, the graphics card's driver and memory.
 /// Read once, in the background — none of it changes while Windows runs.
 /// </summary>
@@ -53,7 +53,7 @@ public sealed class HardwareSpecs
 
     /// <summary>
     /// Cores, P/E split and cache sizes from GetLogicalProcessorInformationEx. A hybrid CPU's performance cores carry
-    /// the higher EfficiencyClass; Windows gives Intel's E and LP-E cores the same class (Argus' notes), so it's P + E.
+    /// the higher EfficiencyClass; Windows gives Intel's E and LP-E cores the same class (per Microsoft's notes), so it's P + E.
     /// </summary>
     private static void ReadProcessor(HardwareSpecs specs)
     {

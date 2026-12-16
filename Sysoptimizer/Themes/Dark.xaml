@@ -1,0 +1,84 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Dark appearance. Both appearances define the same keys; controls use DynamicResource, so a switch repaints live.
+         Colours are Apple's system colours for dark mode; the sidebar is see-through over the window's Mica. -->
+
+    <!-- Surfaces and text -->
+    <SolidColorBrush x:Key="Sidebar" Color="Transparent" />
+    <SolidColorBrush x:Key="Surface" Color="#FF1E1E1E" />
+    <SolidColorBrush x:Key="SurfaceElevated" Color="#FF2C2C2E" />
+    <SolidColorBrush x:Key="CardBackground" Color="#FF262628" />
+    <SolidColorBrush x:Key="Border" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="TextPrimary" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="TextSecondary" Color="#8CFFFFFF" />
+    <SolidColorBrush x:Key="LogForeground" Color="#E6FFFFFF" />
+
+    <!-- Accent: systemBlue -->
+    <SolidColorBrush x:Key="Accent" Color="#FF0A84FF" />
+    <SolidColorBrush x:Key="AccentDim" Color="#330A84FF" />
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFFFF" />
+
+    <!-- Sidebar rows: a neutral fill marks the chosen one, as in Finder and System Settings -->
+    <SolidColorBrush x:Key="SidebarSelected" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="SidebarHover" Color="#0FFFFFFF" />
+
+    <!-- Scrollbar -->
+    <SolidColorBrush x:Key="ScrollThumb" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#59FFFFFF" />
+    <SolidColorBrush x:Key="ScrollThumbActive" Color="#80FFFFFF" />
+
+    <!-- One colour per metric: CPU blue, memory purple, GPU teal -->
+    <SolidColorBrush x:Key="AccentCpu" Color="#FF0A84FF" />
+    <SolidColorBrush x:Key="AccentMem" Color="#FFBF5AF2" />
+    <SolidColorBrush x:Key="AccentGpu" Color="#FF40C8E0" />
+
+    <!-- Good / warning / bad: systemGreen, systemOrange, systemRed -->
+    <SolidColorBrush x:Key="StatusGood" Color="#FF30D158" />
+    <SolidColorBrush x:Key="StatusWarn" Color="#FFFF9F0A" />
+    <SolidColorBrush x:Key="StatusBad" Color="#FFFF453A" />
+
+    <!-- Buttons; segmented controls (the pills): a raised segment on a sunken track, not an accent fill -->
+    <SolidColorBrush x:Key="ButtonBackground" Color="#FF3A3A3C" />
+    <SolidColorBrush x:Key="ButtonForeground" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="ButtonBorder" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="ButtonHoverBorder" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="PillBackground" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="PillForeground" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="PillBackgroundSelected" Color="#FF5A5A5E" />
+    <SolidColorBrush x:Key="PillBorderSelected" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="PillForegroundSelected" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="CheckBorder" Color="#66FFFFFF" />
+    <Thickness x:Key="ControlBorderThickness">1</Thickness>
+
+    <!-- Shape -->
+    <CornerRadius x:Key="CardRadius">10</CornerRadius>
+    <CornerRadius x:Key="ControlRadius">6</CornerRadius>
+    <CornerRadius x:Key="PillRadius">7</CornerRadius>
+    <CornerRadius x:Key="CheckRadius">4</CornerRadius>
+    <CornerRadius x:Key="PopupRadius">8</CornerRadius>
+
+    <!-- Type and line weight: the system font, as Apple's apps use theirs -->
+    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <sys:Double x:Key="GraphStroke">1.5</sys:Double>
+
+    <!-- Area under each curve: a light wash of the line's colour -->
+    <LinearGradientBrush x:Key="AreaFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#40FF9F0A" Offset="0" />
+        <GradientStop Color="#00FF9F0A" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AreaFillCpu" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#400A84FF" Offset="0" />
+        <GradientStop Color="#000A84FF" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AreaFillMem" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#40BF5AF2" Offset="0" />
+        <GradientStop Color="#00BF5AF2" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AreaFillGpu" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#4040C8E0" Offset="0" />
+        <GradientStop Color="#0040C8E0" Offset="1" />
+    </LinearGradientBrush>
+
+</ResourceDictionary>

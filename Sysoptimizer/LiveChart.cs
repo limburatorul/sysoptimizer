@@ -3,12 +3,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 
 namespace Sysoptimizer;
 
 /// <summary>
-/// A live curve drawn the way Argus draws its charts: the curve is built once per sample, cached as a bitmap,
+/// A live curve drawn cheaply: the curve is built once per sample, cached as a bitmap,
 /// and between samples the compositor only slides that bitmap left — no per-frame geometry, no render loop.
 /// Each point is shown <see cref="DisplayDelay"/> late, so the newest sample enters from just past the right
 /// edge and the curve scrolls without a gap until the next one arrives. With no new sample for a few seconds
@@ -52,14 +51,11 @@ public sealed class LiveChart : FrameworkElement
         new FrameworkPropertyMetadata(1.5, (d, _) => ((LiveChart)d).StyleChanged()));
     public static readonly DependencyProperty GridBrushProperty = DependencyProperty.Register(nameof(GridBrush), typeof(Brush), typeof(LiveChart),
         new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
-    public static readonly DependencyProperty GlowProperty = DependencyProperty.Register(nameof(Glow), typeof(Effect), typeof(LiveChart),
-        new FrameworkPropertyMetadata(null, (d, e) => ((LiveChart)d)._strip.Effect = (Effect?)e.NewValue));
 
     public Brush Stroke { get => (Brush)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
     public Brush? Fill { get => (Brush?)GetValue(FillProperty); set => SetValue(FillProperty, value); }
     public double StrokeThickness { get => (double)GetValue(StrokeThicknessProperty); set => SetValue(StrokeThicknessProperty, value); }
     public Brush GridBrush { get => (Brush)GetValue(GridBrushProperty); set => SetValue(GridBrushProperty, value); }
-    public Effect? Glow { get => (Effect?)GetValue(GlowProperty); set => SetValue(GlowProperty, value); }
 
     /// <summary>The readings, oldest first; several charts may share one (a device's preview and its big chart).</summary>
     public required Queue<(DateTime Time, double Value)> Series { get; init; }
@@ -69,7 +65,7 @@ public sealed class LiveChart : FrameworkElement
     public bool AutoScale { get; init; }
     /// <summary>A faint grid: quarters across, sixths along.</summary>
     public bool ShowGrid { get; init; }
-    /// <summary>Where the scale's top is written ("100%", "12.5"), outside the plot like Argus' charts.</summary>
+    /// <summary>Where the scale's top is written ("100%", "12.5"), outside the plot.</summary>
     public TextBlock? ScaleText { get; init; }
     public string Unit { get; init; } = "%";
 
@@ -89,13 +85,12 @@ public sealed class LiveChart : FrameworkElement
         SizeChanged += (_, _) => Refresh();
     }
 
-    /// <summary>Draws themselves from a theme's resources, so a theme swap repaints existing charts.</summary>
-    public LiveChart Themed(string strokeKey, string? fillKey, string? glowKey = null, bool themedStroke = true)
+    /// <summary>Draws itself from the appearance's resources, so a light/dark switch repaints existing charts.</summary>
+    public LiveChart Themed(string strokeKey, string? fillKey, bool themedStroke = true)
     {
         if (themedStroke) SetResourceReference(StrokeThicknessProperty, "GraphStroke");
         SetResourceReference(StrokeProperty, strokeKey);
         if (fillKey != null) SetResourceReference(FillProperty, fillKey);
-        if (glowKey != null) SetResourceReference(GlowProperty, glowKey);
         SetResourceReference(GridBrushProperty, "TextSecondary");
         return this;
     }
@@ -145,7 +140,7 @@ public sealed class LiveChart : FrameworkElement
         _strip.Set(line, area, overlay, points[0].X > 1 ? points[0].X : double.NaN);
 
         if (_paused) return;
-        // Argus' power-saving pacing: a frame only when the curve has moved a whole physical pixel. A minute across
+        // Power-saving pacing: a frame only when the curve has moved a whole physical pixel. A minute across
         // ~750 px is ~13 frames a second instead of the display's 60–144, and the small previews barely need 2.
         var motion = new DoubleAnimation(0, -pps * CoastSeconds, TimeSpan.FromSeconds(CoastSeconds)) { FillBehavior = FillBehavior.HoldEnd };
         Timeline.SetDesiredFrameRate(motion, Math.Clamp((int)Math.Ceiling(pps * VisualTreeHelper.GetDpi(this).DpiScaleX), 2, 60));

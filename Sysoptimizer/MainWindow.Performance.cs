@@ -9,7 +9,7 @@ using Sysoptimizer.Services;
 namespace Sysoptimizer;
 
 /// <summary>
-/// The live readings, laid out like Argus' performance page: a list of devices down the left (CPU, memory,
+/// The live readings, laid out as a performance page: a list of devices down the left (CPU, memory,
 /// each disk, each network adapter, the GPU, the battery), each with its reading and a small curve, and the
 /// chosen one's page on the right: a big curve on a fixed grid, the live figures, and the part's specifications.
 /// Every chart redraws once per sample; between samples they only slide (see LiveChart).
@@ -102,7 +102,7 @@ public partial class MainWindow
     /// <summary>A small chart for a page's second row (a GPU engine, a memory), its reading beside its name.</summary>
     private StackPanel SmallChart(string label, Queue<(DateTime Time, double Value)> history, bool autoScale, string unit, out TextBlock name)
     {
-        var (caption, card, _, bottom) = ChartBlock(history, null, "AccentGpu", "AreaFillGpu", null, label, autoScale, 90, unit);
+        var (caption, card, _, bottom) = ChartBlock(history, null, "AccentGpu", "AreaFillGpu", label, autoScale, 90, unit);
         name = (TextBlock)caption.Children[1];
         var block = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
         block.Children.Add(caption);
@@ -117,12 +117,12 @@ public partial class MainWindow
 
     private void InitPerformance()
     {
-        _cpu = AddDevice("cpu", "CPU", "AccentCpu", "AreaFillCpu", "LineGlowCpu", "% Utilization", autoScale: false, overlay: _cpuKernelHistory);
-        _mem = AddDevice("mem", "Memory", "AccentMem", "AreaFillMem", "LineGlowMem", "Memory usage", autoScale: false);
-        _gpu = AddDevice("gpu", "GPU", "AccentGpu", "AreaFillGpu", "LineGlowGpu", "% 3D", autoScale: false);
+        _cpu = AddDevice("cpu", "CPU", "AccentCpu", "AreaFillCpu", "% Utilization", autoScale: false, overlay: _cpuKernelHistory);
+        _mem = AddDevice("mem", "Memory", "AccentMem", "AreaFillMem", "Memory usage", autoScale: false);
+        _gpu = AddDevice("gpu", "GPU", "AccentGpu", "AreaFillGpu", "% 3D", autoScale: false);
         _gpu.Item.Visibility = Visibility.Collapsed; // until a GPU engine is seen
 
-        // Total and kernel time, like Argus' CPU chart: how much of the load is Windows itself (drivers, the kernel).
+        // Total and kernel time, as on a CPU chart: how much of the load is Windows itself (drivers, the kernel).
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         legend.Children.Add(LegendItem("Total", dashed: false));
         legend.Children.Add(LegendItem("Kernel time", dashed: true));
@@ -173,7 +173,7 @@ public partial class MainWindow
         memPage.Children.Insert(below, _memKey);
         memPage.Children.Insert(below, _memBar);
 
-        // Argus' GPU page: each kind of engine and both memories, under the 3D chart.
+        // GPU page: each kind of engine and both memories, under the 3D chart.
         var gpuPage = (StackPanel)_gpu.Detail;
         var engines = new UniformGrid { Rows = 1, Margin = new Thickness(0, 14, 0, 0) };
         foreach (var kind in GpuEngineKinds)
@@ -243,7 +243,7 @@ public partial class MainWindow
         content.Children.Add(big);
         content.Children.Add(detail);
         Grid.SetColumn(plot, 1);
-        // The figures run under the curve, as on Argus' cards: "7.1 / 15.9 GB" needs more than half the card.
+        // The figures run under the curve, on the cards: "7.1 / 15.9 GB" needs more than half the card.
         foreach (var wide in new UIElement[] { heading, big, detail, scale }) Grid.SetColumnSpan(wide, 2);
         content.Children.Add(scale);
         var card = new Border { Child = content, Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 8, 0), BorderThickness = new Thickness(1), ClipToBounds = true };
@@ -263,7 +263,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The pane beside the process table: what this PC is made of, a part per entry, as Argus lists it.
+    /// The pane beside the process table: what this PC is made of, a part per entry.
     /// Rebuilt only when something in it changes (a disk plugged in, the GPU's name read late).
     /// </summary>
     private void ShowThisPc(ResourceSnapshot snap)
@@ -341,7 +341,7 @@ public partial class MainWindow
     private static StackPanel HeaderTools(Device device) => (StackPanel)device.Header.Children[^1];
 
     /// <summary>A device: its row in the list on the left and its page on the right.</summary>
-    private Device AddDevice(string key, string title, string accentKey, string fillKey, string glowKey, string chartLabel, bool autoScale,
+    private Device AddDevice(string key, string title, string accentKey, string fillKey, string chartLabel, bool autoScale,
         string? secondLabel = null, Queue<(DateTime Time, double Value)>? overlay = null, string unit = "%", (string Solid, string Dashed)? secondLegend = null)
     {
         var history = new Queue<(DateTime Time, double Value)>();
@@ -377,7 +377,7 @@ public partial class MainWindow
 
         var page = new StackPanel { Visibility = Visibility.Collapsed };
         page.Children.Add(header);
-        var (caption, card, chart, bottom) = ChartBlock(history, overlay, accentKey, fillKey, glowKey, chartLabel, autoScale, 250, unit);
+        var (caption, card, chart, bottom) = ChartBlock(history, overlay, accentKey, fillKey, chartLabel, autoScale, 250, unit);
         page.Children.Add(caption);
         page.Children.Add(card);
         page.Children.Add(bottom);
@@ -398,7 +398,7 @@ public partial class MainWindow
         {
             device.History2 = new();
             if (secondLegend != null) device.Overlay2 = new();
-            var (caption2, card2, _, bottom2) = ChartBlock(device.History2, device.Overlay2, "AccentMem", "AreaFillMem", "LineGlowMem", secondLabel, true, 110, "");
+            var (caption2, card2, _, bottom2) = ChartBlock(device.History2, device.Overlay2, "AccentMem", "AreaFillMem", secondLabel, true, 110, "");
             caption2.Margin = new Thickness(0, 12, 0, 6);
             page.Children.Add(caption2);
             page.Children.Add(card2);
@@ -417,9 +417,9 @@ public partial class MainWindow
         return device;
     }
 
-    /// <summary>One chart as Argus lays it out: its name and scale above, the plot on a fixed grid, its time span and zero below.</summary>
+    /// <summary>One chart: its name and scale above, the plot on a fixed grid, its time span and zero below.</summary>
     private (DockPanel Caption, Border Card, LiveChart Chart, DockPanel Bottom) ChartBlock(Queue<(DateTime Time, double Value)> history, Queue<(DateTime Time, double Value)>? overlay,
-        string accentKey, string fillKey, string? glowKey, string label, bool autoScale, double height, string unit)
+        string accentKey, string fillKey, string label, bool autoScale, double height, string unit)
     {
         var scale = new TextBlock { FontSize = 12 };
         scale.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
@@ -430,7 +430,7 @@ public partial class MainWindow
         caption.Children.Add(scale);
         caption.Children.Add(name);
 
-        var chart = new LiveChart { Series = history, Overlay = overlay, AutoScale = autoScale, ShowGrid = true, ScaleText = scale, Unit = unit }.Themed(accentKey, fillKey, glowKey);
+        var chart = new LiveChart { Series = history, Overlay = overlay, AutoScale = autoScale, ShowGrid = true, ScaleText = scale, Unit = unit }.Themed(accentKey, fillKey);
         var grid = new Grid();
         grid.Children.Add(chart);
         var card = new Border { Height = height, BorderThickness = new Thickness(1), Child = grid, ClipToBounds = true };
@@ -594,7 +594,7 @@ public partial class MainWindow
         {
             if (!_disks.TryGetValue(d.Name, out var disk))
             {
-                _disks[d.Name] = disk = AddDevice("disk:" + d.Name, d.Name + (d.Letters.Length > 0 ? $" ({d.Letters})" : ""), "AccentCpu", "AreaFillCpu", "LineGlowCpu",
+                _disks[d.Name] = disk = AddDevice("disk:" + d.Name, d.Name + (d.Letters.Length > 0 ? $" ({d.Letters})" : ""), "AccentCpu", "AreaFillCpu",
                     "Active time", false, secondLabel: "Transfer rate (MB/s)", secondLegend: ("Read", "Write"));
                 ShowDiskSpecs(disk);
             }
@@ -617,7 +617,7 @@ public partial class MainWindow
         foreach (var n in snap.Nets)
         {
             if (!_nets.TryGetValue(n.Name, out var net))
-                _nets[n.Name] = net = AddDevice("net:" + n.Name, n.Name, "AccentGpu", "AreaFillGpu", "LineGlowGpu", "Throughput", true, secondLabel: "Gateway latency (ms)", unit: " Mbps");
+                _nets[n.Name] = net = AddDevice("net:" + n.Name, n.Name, "AccentGpu", "AreaFillGpu", "Throughput", true, secondLabel: "Gateway latency (ms)", unit: " Mbps");
             PushHistory(net.History, n.DownMbps + n.UpMbps);
             if (n.LatencyAvailable) PushHistory(net.History2!, n.LatencyMs);
             net.Subtitle.Text = n.Model ?? "";
@@ -687,7 +687,7 @@ public partial class MainWindow
             if (_battery != null) { RemoveDevice(_battery); _battery = null; }
             return;
         }
-        _battery ??= AddDevice("battery", "Battery", "AccentMem", "AreaFillMem", "LineGlowMem", "% Charge", autoScale: false);
+        _battery ??= AddDevice("battery", "Battery", "AccentMem", "AreaFillMem", "% Charge", autoScale: false);
         if (DeviceList.Children.IndexOf(_battery.Item) != DeviceList.Children.Count - 1) // after the GPU, which AddDevice puts it before
         {
             DeviceList.Children.Remove(_battery.Item);

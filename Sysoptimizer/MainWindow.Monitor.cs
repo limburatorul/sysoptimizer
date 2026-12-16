@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -46,6 +47,7 @@ public partial class MainWindow
         InitEvents();
         InitRemote();
         InitAutomation();
+        InitFans();
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
 
@@ -167,6 +169,7 @@ public partial class MainWindow
         }
 
         CheckAlerts(snap, processes);
+        if (_tick % 5 == 0 && PriorityRules.Count > 0) ApplyPriorityRules();
         if (processesShown && processes != null && _source == null) UpdateProcessRows();
         if (PrivacyList.IsVisible && _tick % 5 == 0) RefreshPrivacy();
         if (ConnectionsList.IsVisible && _tick % 2 == 0) _ = LoadConnections();
@@ -229,21 +232,25 @@ public partial class MainWindow
         Func<ProcessUsage, double> key = _processSort switch
         {
             "ram" => p => p.RamMB, "gpu" => p => Math.Round(p.Gpu * 2), "read" => p => Math.Round(p.ReadMBs * 20), "write" => p => Math.Round(p.WriteMBs * 20),
+            "io" => p => Math.Round(p.IoMBs * 20), "net" => p => Math.Round(p.NetMBs * 20),
             "pid" => p => -p.Pid, "name" => _ => 0, _ => p => Math.Round(p.Cpu * 2),
         };
+        if (HideSystemBox.IsChecked == true) shown = shown.Where(p => !IsWindowsOwn(p)).ToList();
         var sorted = shown
             .Where(p => filter.Length == 0 || p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
                         || (p.Description?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
             .OrderByDescending(key).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        var totals = (Cpu: shown.Sum(p => p.Cpu), Ram: shown.Sum(p => p.RamMB), Read: shown.Sum(p => p.ReadMBs), Write: shown.Sum(p => p.WriteMBs), Gpu: shown.Sum(p => p.Gpu));
+        var totals = (Cpu: shown.Sum(p => p.Cpu), Ram: shown.Sum(p => p.RamMB), Read: shown.Sum(p => p.ReadMBs), Write: shown.Sum(p => p.WriteMBs),
+            Io: shown.Sum(p => p.IoMBs), Gpu: shown.Sum(p => p.Gpu), Net: shown.Sum(p => p.NetMBs));
 
         foreach (var gone in _processRowMap.Keys.Except(shown.Select(p => p.Name), StringComparer.OrdinalIgnoreCase).ToList())
             _processRowMap.Remove(gone);
 
-        var rows = new List<object>();
-        // Argus' two groups: what has a window on the desktop, then everything else. A watched PC (an older
+        var rows = _processView == "apps" ? new List<object>() : ProcessRowsFlat(sorted, key);
+        // Two groups: what has a window on the desktop, then everything else. A watched PC (an older
         // Sysoptimizer) doesn't say which is which, so its list stays one.
         bool grouped = shown.Any(p => p.HasWindow);
+        if (_processView == "apps")
         foreach (var (group, members) in new[] { (_appsGroup, sorted.Where(p => p.HasWindow || !grouped).ToList()), (_backgroundGroup, sorted.Where(p => grouped && !p.HasWindow).ToList()) })
         {
             if (members.Count == 0) continue;
@@ -257,12 +264,21 @@ public partial class MainWindow
             {
                 if (!_processRowMap.TryGetValue(p.Name, out var row)) _processRowMap[p.Name] = row = new ProcessRow { Name = p.Name };
                 row.Update(p);
-                row.SetHeat(totals.Cpu, totals.Ram, totals.Read, totals.Write, totals.Gpu);
+                row.SetHeat(totals.Cpu, totals.Ram, totals.Read, totals.Write, totals.Io, totals.Gpu, totals.Net);
                 rows.Add(row);
+                if (row.IsExpanded && p.Children?.Count > 1)
+                    foreach (var child in p.Children)
+                    {
+                        if (!_processChildMap.TryGetValue(child.Pid, out var childRow)) _processChildMap[child.Pid] = childRow = new ProcessChildRow { Pid = child.Pid };
+                        childRow.Indent = 64;
+                        childRow.Update(child);
+                        rows.Add(childRow);
+                    }
             }
         }
 
         var wanted = rows.ToHashSet();
+        foreach (var gone in _processChildMap.Where(kv => !wanted.Contains(kv.Value)).Select(kv => kv.Key).ToList()) _processChildMap.Remove(gone);
         for (int i = _processRows.Count - 1; i >= 0; i--)
             if (!wanted.Contains(_processRows[i])) _processRows.RemoveAt(i);
         // Move rather than rebuild: containers (and their checkbox state) are reused, nothing flickers.
@@ -277,8 +293,10 @@ public partial class MainWindow
         ProcessTotalRam.Text = totals.Ram >= 1024 ? $"{totals.Ram / 1024:0.0} GB" : $"{totals.Ram:0} MB";
         ProcessTotalRead.Text = ProcessRow.Rate(totals.Read);
         ProcessTotalWrite.Text = ProcessRow.Rate(totals.Write);
+        ProcessTotalIo.Text = ProcessRow.Rate(totals.Io);
         ProcessTotalGpu.Text = $"{totals.Gpu:0}%";
-        ProcessCountText.Text = $"{shown.Count} processes" + (_source != null ? $" on {_source.Name}" : "");
+        ProcessTotalNet.Text = ProcessRow.Rate(totals.Net);
+        ProcessCountText.Text = $"{shown.Sum(p => Math.Max(1, p.Instances))} processes" + (_source != null ? $" on {_source.Name}" : "");
         ShowProcessDetails();
     }
 
@@ -286,6 +304,16 @@ public partial class MainWindow
     {
         if (sender is FrameworkElement { DataContext: ProcessGroupRow group }) { group.IsExpanded = !group.IsExpanded; UpdateProcessRows(); }
     }
+    private readonly Dictionary<int, ProcessChildRow> _processChildMap = new();
+
+    /// <summary>The arrow before an app that runs several processes: lists them under it, or folds them away.</summary>
+    private void ProcessExpand_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ProcessRow row }) return;
+        row.IsExpanded = !row.IsExpanded;
+        UpdateProcessRows();
+    }
+
     private void ProcessSort_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: string sort }) _processSort = sort;
@@ -325,7 +353,7 @@ public partial class MainWindow
         Log($"{row.Name}: {ended} ended" + (failed > 0 ? $", {failed} refused (protected)." : "."));
     }
 
-    // --- The picked process, in place of This PC (Argus' details pane) ---
+    // --- The picked process, in place of This PC ---
 
     private ProcessRow? _detailRow;
     private ProcessUsage? _detailUsage; // the reading last charted
@@ -424,6 +452,256 @@ public partial class MainWindow
         if (_detailRow is { } row) await EndProcess(row);
     }
 
+    // --- Right-click on a process (this PC only: a watched PC takes only "end"). On an app's row it acts on
+    //     every instance of it; on a process's own row (Tree, List, or unfolded under its app) on that one. ---
+
+    private static object? MenuTarget(object sender) => (sender as FrameworkElement)?.DataContext;
+
+    private static (string Name, string? Path) Describe(object? target) => target switch
+    {
+        ProcessRow r => (r.Name, r.Usage.Path),
+        ProcessChildRow c => (c.Usage.Name, c.Usage.Path),
+        _ => ("", null),
+    };
+
+    private static List<Process> Running(object? target)
+    {
+        if (target is ProcessRow r) return Process.GetProcessesByName(r.Name).ToList();
+        if (target is ProcessChildRow c)
+            try { return new() { Process.GetProcessById(c.Pid) }; } catch (ArgumentException) { } // gone meanwhile
+        return new();
+    }
+
+    private void ProcessMenu_Opening(object sender, System.Windows.Controls.ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: var target, ContextMenu: { } menu } || target is not (ProcessRow or ProcessChildRow)) return;
+        var (name, path) = Describe(target);
+        foreach (var item in menu.Items.OfType<System.Windows.Controls.MenuItem>())
+        {
+            string header = (string)item.Header;
+            item.IsEnabled = header == "End task" ? target is ProcessRow || _source == null
+                : _source == null && (header != "Open file location" || path != null);
+            if (header == "Always use this priority") item.IsChecked = PriorityRules.ContainsKey(name);
+        }
+    }
+
+    private async void ProcessMenuEnd_Click(object sender, RoutedEventArgs e)
+    {
+        switch (MenuTarget(sender))
+        {
+            case ProcessRow row: await EndProcess(row); break;
+            case ProcessChildRow child: EndOne(child, tree: false); break;
+        }
+    }
+
+    private void ProcessMenuEndTree_Click(object sender, RoutedEventArgs e)
+    {
+        var target = MenuTarget(sender);
+        if (target is ProcessChildRow child) { EndOne(child, tree: true); return; }
+        var (name, _) = Describe(target);
+        if (CriticalProcesses.Contains(name)) { Log($"{name}: not ended — Windows needs it running."); return; }
+        int done = ForEach(target, p => p.Kill(entireProcessTree: true), out int refused);
+        Log($"{name}: {done} ended with everything they started" + (refused > 0 ? $", {refused} refused (protected)." : "."));
+    }
+
+    private void EndOne(ProcessChildRow child, bool tree)
+    {
+        string name = child.Usage.Name;
+        if (CriticalProcesses.Contains(name)) { Log($"{name}: not ended — Windows needs it running."); return; }
+        int done = ForEach(child, p => p.Kill(entireProcessTree: tree), out _);
+        Log(done > 0 ? $"{name} ({child.Pid}) ended" + (tree ? " with everything it started." : ".") : $"{name} ({child.Pid}): refused (protected).");
+    }
+
+    private void ProcessMenuPriority_Click(object sender, RoutedEventArgs e)
+    {
+        var target = MenuTarget(sender);
+        if (sender is not FrameworkElement { Tag: string tag }) return;
+        var priority = Enum.Parse<ProcessPriorityClass>(tag);
+        var (name, _) = Describe(target);
+        int done = ForEach(target, p => p.PriorityClass = priority, out int refused);
+        if (PriorityRules.ContainsKey(name)) SetPriorityRule(name, priority); // a rule follows the priority last chosen
+        Log($"{name}: priority {((System.Windows.Controls.MenuItem)sender).Header} on {done}" + (refused > 0 ? $", {refused} refused." : "."));
+    }
+
+    private void ProcessMenuEfficiency_Click(object sender, RoutedEventArgs e)
+    {
+        var target = MenuTarget(sender);
+        var (name, _) = Describe(target);
+        int done = ForEach(target, p =>
+        {
+            p.PriorityClass = ProcessPriorityClass.Idle;
+            var state = new PowerThrottling { Version = 1, ControlMask = 1, StateMask = 1 }; // execution speed: throttled
+            if (!SetProcessInformation(p.Handle, 4 /* ProcessPowerThrottling */, ref state, Marshal.SizeOf<PowerThrottling>()))
+                throw new System.ComponentModel.Win32Exception();
+        }, out int refused);
+        Log($"{name}: efficiency mode on {done}" + (refused > 0 ? $", {refused} refused." : ". Back to normal: Set priority → Normal, or restart it."));
+    }
+
+    private void ProcessMenuOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (Describe(MenuTarget(sender)).Path is { } path) Process.Start("explorer.exe", $"/select,\"{path}\"");
+    }
+
+    private void ProcessMenuCopy_Click(object sender, RoutedEventArgs e)
+    {
+        var (name, _) = Describe(MenuTarget(sender));
+        if (name.Length > 0) System.Windows.Clipboard.SetText(name + ".exe");
+    }
+
+    /// <summary>Runs on each running process of the target; counts the ones Windows refused (protected, or gone).</summary>
+    private static int ForEach(object? target, Action<Process> act, out int refused)
+    {
+        int done = 0; refused = 0;
+        foreach (var p in Running(target))
+            using (p)
+            {
+                try { act(p); done++; }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { refused++; }
+            }
+        return done;
+    }
+
+    // --- Priority rules: an app's priority, set again each time it starts ---
+
+    private const string RulesKey = @"Software\Sysoptimizer\PriorityRules";
+    private Dictionary<string, ProcessPriorityClass>? _priorityRules;
+
+    private Dictionary<string, ProcessPriorityClass> PriorityRules
+    {
+        get
+        {
+            if (_priorityRules != null) return _priorityRules;
+            _priorityRules = new(StringComparer.OrdinalIgnoreCase);
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RulesKey);
+            foreach (var name in key?.GetValueNames() ?? Array.Empty<string>())
+                if (Enum.TryParse<ProcessPriorityClass>(key!.GetValue(name) as string, out var priority)) _priorityRules[name] = priority;
+            return _priorityRules;
+        }
+    }
+
+    private void SetPriorityRule(string name, ProcessPriorityClass? priority)
+    {
+        using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RulesKey);
+        if (priority is { } value) { key.SetValue(name, value.ToString()); PriorityRules[name] = value; }
+        else { key.DeleteValue(name, false); PriorityRules.Remove(name); }
+    }
+
+    /// <summary>Turns the rule on with the app's priority now (or off): Set priority first, then this.</summary>
+    private void ProcessMenuRule_Click(object sender, RoutedEventArgs e)
+    {
+        var target = MenuTarget(sender);
+        var (name, _) = Describe(target);
+        if (name.Length == 0) return;
+        if (PriorityRules.ContainsKey(name)) { SetPriorityRule(name, null); Log($"{name}: its priority is left alone again."); return; }
+        var running = Running(target);
+        ProcessPriorityClass now = ProcessPriorityClass.Normal;
+        try { if (running.Count > 0) now = running[0].PriorityClass; } catch (System.ComponentModel.Win32Exception) { }
+        running.ForEach(p => p.Dispose());
+        SetPriorityRule(name, now);
+        Log($"{name}: priority {now} each time it starts.");
+    }
+
+    /// <summary>Every few seconds: puts back the rule's priority on any process of a ruled app that doesn't have it (a new start).</summary>
+    private void ApplyPriorityRules()
+    {
+        foreach (var (name, priority) in PriorityRules)
+            foreach (var p in Process.GetProcessesByName(name))
+                using (p)
+                    try { if (p.PriorityClass != priority) p.PriorityClass = priority; }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { } // protected, or gone
+    }
+
+    // --- Find a window's process: press the crosshair, drag onto a window, let go ---
+
+    private void FindWindow_Down(object sender, MouseButtonEventArgs e)
+    {
+        var button = (UIElement)sender;
+        button.CaptureMouse();
+        Mouse.OverrideCursor = Cursors.Cross;
+        e.Handled = true;
+    }
+
+    private void FindWindow_Up(object sender, MouseButtonEventArgs e)
+    {
+        var button = (UIElement)sender;
+        if (!button.IsMouseCaptured) return;
+        button.ReleaseMouseCapture();
+        Mouse.OverrideCursor = null;
+        e.Handled = true;
+        if (!GetCursorPos(out var point)) return;
+        var window = GetAncestor(WindowFromPoint(point), 2 /* GA_ROOT */);
+        GetWindowThreadProcessId(window, out int pid);
+        var app = _lastProcesses.FirstOrDefault(p => p.Pid == pid || (p.Children?.Any(c => c.Pid == pid) ?? false));
+        if (app == null || pid == Environment.ProcessId) { Log("No window of another app there."); return; }
+        if (_source != null) { Log("Finding a window's process works on this PC only."); return; }
+        ProcessFilterBox.Clear();
+        UpdateProcessRows();
+        if (_processRowMap.TryGetValue(app.Name, out var row)) ProcessRow_Select(new FrameworkElement { DataContext = row }, e);
+        Log($"That window is {app.Name}.exe (PID {pid}).");
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(NativePoint point);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+
+    // --- Views: Apps, Tree, List; and Windows' own processes hidden or not ---
+
+    private string _processView = "apps";
+
+    private void ProcessView_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.RadioButton { Tag: string view }) _processView = view;
+        if (IsLoaded) UpdateProcessRows();
+    }
+
+    private static readonly string WindowsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
+
+    private static bool IsWindowsOwn(ProcessUsage p) => p.Path == null || p.Path.StartsWith(WindowsFolder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The Tree and List views: one row per process, in Tree under the process that started it.</summary>
+    private List<object> ProcessRowsFlat(List<ProcessUsage> apps, Func<ProcessUsage, double> key)
+    {
+        var all = apps.SelectMany(a => a.Children ?? new[] { a }).ToList();
+        var order = all.OrderByDescending(key).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var rows = new List<object>();
+        ProcessChildRow Row(ProcessUsage p, double indent)
+        {
+            if (!_processChildMap.TryGetValue(p.Pid, out var row)) _processChildMap[p.Pid] = row = new ProcessChildRow { Pid = p.Pid };
+            row.Indent = indent;
+            row.Update(p);
+            return row;
+        }
+        if (_processView == "list")
+        {
+            foreach (var p in order) rows.Add(Row(p, 10));
+            return rows;
+        }
+        // A parent that isn't listed (exited, filtered out, hidden) makes its children roots. A pid is reused once
+        // its process is gone, so a "parent" started after its child isn't the one that started it.
+        var byPid = all.ToDictionary(p => p.Pid);
+        var children = order.Where(p => byPid.TryGetValue(p.ParentPid, out var parent) && parent.Pid != p.Pid
+                                        && (parent.Started == null || p.Started == null || parent.Started <= p.Started))
+                            .ToLookup(p => p.ParentPid);
+        var placed = new HashSet<int>();
+        void Add(ProcessUsage p, int depth)
+        {
+            if (!placed.Add(p.Pid)) return; // a loop in reused pids
+            rows.Add(Row(p, 10 + depth * 18));
+            foreach (var child in children[p.Pid]) Add(child, depth + 1);
+        }
+        var hasParent = children.SelectMany(g => g).Select(p => p.Pid).ToHashSet();
+        foreach (var p in order.Where(p => !hasParent.Contains(p.Pid))) Add(p, 0);
+        return rows;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PowerThrottling { public uint Version, ControlMask, StateMask; }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessInformation(IntPtr process, int infoClass, ref PowerThrottling info, int size);
+
     private void BlockApps_Click(object sender, RoutedEventArgs e)
     {
         foreach (var row in _processRows.OfType<ProcessRow>().Where(r => r.IsChecked).ToList())
@@ -462,6 +740,56 @@ public partial class MainWindow
     private bool _connectionsLoading;
 
     /// <summary>The TCP and UDP endpoints, on this PC or the one being shown.</summary>
+    private void ConnectionClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Connections.Connection c }) return;
+        if (_source != null) { Log("Closing a connection works on this PC only."); return; }
+        var refused = Connections.Close(c);
+        Log(refused == null ? $"{c.Process}: connection to {c.RemoteAddress}:{c.RemotePort} closed." : $"{c.Process}: not closed — {refused}.");
+        _ = LoadConnections();
+    }
+
+    private void ConnectionEnd_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Connections.Connection c }) return;
+        if (_source != null) { Log("Ending a process from here works on this PC only."); return; }
+        if (CriticalProcesses.Contains(c.Process) || c.Pid <= 4) { Log($"{c.Process}: not ended — Windows needs it running."); return; }
+        try { using var p = Process.GetProcessById(c.Pid); p.Kill(); Log($"{c.Process} ({c.Pid}) ended."); }
+        catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException) { Log($"{c.Process}: not ended — {ex.Message}"); }
+        _ = LoadConnections();
+    }
+
+    private void ConnectionCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: Connections.Connection c })
+            System.Windows.Clipboard.SetText(c.RemotePort > 0 ? $"{c.RemoteAddress}:{c.RemotePort}" : $"{c.LocalAddress}:{c.LocalPort}");
+    }
+
+    // --- A file or folder dropped on the window: who has it open ---
+
+    private void FileLock_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) && _source == null) { e.Effects = DragDropEffects.Link; e.Handled = true; }
+    }
+
+    private async void FileLock_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths || _source != null) return;
+        e.Handled = true;
+        string what = paths.Length == 1 ? Path.GetFileName(paths[0].TrimEnd('\\')) : $"{paths.Length} items";
+        List<FileLocks.Holder> holders;
+        try { holders = await Task.Run(() => FileLocks.Find(paths)); }
+        catch (IOException ex) { Log($"{what}: couldn't tell who has it open — {ex.Message}."); return; }
+        if (holders.Count == 0) { Log($"{what}: no process has it open."); return; }
+        string list = string.Join("\n", holders.Select(h => $"  {h.Name} (PID {h.Pid})"));
+        if (MessageBox.Show(this, $"{what} is open in:\n\n{list}\n\nEnd them? Anything unsaved in them is lost.", "Sysoptimizer",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        { Log($"{what} is open in {string.Join(", ", holders.Select(h => h.Name))}."); return; }
+        foreach (var h in holders)
+            try { using var p = Process.GetProcessById(h.Pid); if (!CriticalProcesses.Contains(p.ProcessName)) { p.Kill(); Log($"{h.Name} ({h.Pid}) ended."); } else Log($"{h.Name}: not ended — Windows needs it running."); }
+            catch (Exception ex) when (ex is ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException) { Log($"{h.Name}: not ended — {ex.Message}"); }
+    }
+
     private async Task LoadConnections()
     {
         if (_connectionsLoading) return;

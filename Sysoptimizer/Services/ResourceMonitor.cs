@@ -9,7 +9,7 @@ using Sysoptimizer.Models;
 namespace Sysoptimizer.Services;
 
 /// <summary>
-/// The one place readings are taken, modelled on Argus' collector: its own sampling thread, once a second,
+/// The one place readings are taken: its own sampling thread, once a second,
 /// produces one complete snapshot — the machine and, when due, its apps — and hands it over. Anything slow
 /// (gateway pings, drive space, drive health, wireless batteries, the sensor library's start) runs on its own
 /// worker, and the sample only takes that worker's latest result, so a sample never waits on a device.

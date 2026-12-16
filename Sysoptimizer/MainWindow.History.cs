@@ -387,7 +387,7 @@ public partial class MainWindow
                         Note = $"{t.Watts:0.0} W" + (double.IsNaN(price) ? "" : $" · {Money(t.Watts * hours / 1000 * price)}"),
                     }).ToList();
             },
-            // Argus' range table: every app's averages over the range, its trend, and its estimated power.
+            // Range table: every app's averages over the range, its trend, and its estimated power.
             _ => () =>
             {
                 var top = HistoryStore.TopProcesses(hist.Processes, sortKey, limit: 50);
@@ -415,7 +415,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Argus' "Trend" column: an app's metric across the range as a small curve, each of 32 slots its peak there.
+    /// "Trend" column: an app's metric across the range as a small curve, each of 32 slots its peak there.
     /// Drawn 80 × 18, scaled to the app's own peak; built off the UI thread, so frozen.
     /// </summary>
     private static Geometry? Trend(List<ProcSample> processes, string app, string metric, DateTime from, DateTime to)
@@ -461,7 +461,7 @@ public partial class MainWindow
         UpdateRangeList();
     }
 
-    /// <summary>Argus' Moment / Range switch: one table, the apps at the pointer or across the view.</summary>
+    /// <summary>Moment / Range switch: one table, the apps at the pointer or across the view.</summary>
     private void HistoryListMode_Checked(object sender, RoutedEventArgs e)
     {
         if (HistoryRangeList == null) return; // while the window is still being built
@@ -580,7 +580,7 @@ public partial class MainWindow
     }
     private string SortKey() => ListMetric switch { "mem" => "ram", "gpu" => "gpu", _ => "cpu" };
 
-    private string? _historyApp; // an app laid over the PC's curve, dashed (Argus' process overlay); null = the PC alone
+    private string? _historyApp; // an app laid over the PC's curve, dashed; null = the PC alone
     private double _memTotalMB;  // the shown PC's RAM: an app's memory is drawn as its share of it, on the PC's own 0-100% scale
     private bool _compare;       // also draw the stretch just before the range, as long as it, dashed
     private List<SysSample> _before = new();
@@ -613,7 +613,7 @@ public partial class MainWindow
         : _historyMetric switch { "disk" => $"{v:0.#} MB/s", "net" => $"{v:0.#} Mbps", "power" => $"{v:0} W", "fan" => $"{v:0} RPM", "fps" => $"{v:0} FPS", _ => FormatMB(v) };
 
     /// <summary>1, 2 or 5 × a power of ten, at least the value: a scale whose labels read cleanly.</summary>
-    /// <summary>Argus' percent axis: the first of 10, 20, 25, 40, 50, 75, 100 with the peak 6% under it.</summary>
+    /// <summary>Percent axis: the first of 10, 20, 25, 40, 50, 75, 100 with the peak 6% under it.</summary>
     private static double PercentTop(double peak) =>
         new[] { 10.0, 20, 25, 40, 50, 75, 100 }.FirstOrDefault(step => peak * 1.06 <= step, 100);
 
@@ -713,7 +713,7 @@ public partial class MainWindow
                 Place(c, none, (w - none.DesiredSize.Width) / 2, (top + bottom) / 2 - 10);
             }
         }
-        // Argus' rows: the scale cut into 3–5 round steps, a faint line at each, the value on the left.
+        // Rows: the scale cut into 3–5 round steps, a faint line at each, the value on the left.
         int rows = RowsFor(_scale);
         for (int r = 0; r <= rows; r++)
         {
@@ -768,7 +768,6 @@ public partial class MainWindow
             Data = SmoothRuns(peaks, cols, Y, baseline: null), Stroke = Heat(0xFF, 0xFF, 0xFF, 0xFF), StrokeThickness = 2,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false,
         };
-        linePath.SetResourceReference(UIElement.EffectProperty, _historyMetric switch { "mem" or "net" => "LineGlowMem", "gpu" or "fps" => "LineGlowGpu", _ => "LineGlowCpu" });
         c.Children.Add(areaPath);
         if (before != null)
         {
@@ -791,7 +790,6 @@ public partial class MainWindow
         if (lastCol >= 0)
         {
             var endDot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(accent), IsHitTestVisible = false };
-            endDot.SetResourceReference(UIElement.EffectProperty, _historyMetric switch { "mem" or "net" => "LineGlowMem", "gpu" or "fps" => "LineGlowGpu", _ => "LineGlowCpu" });
             Place(c, endDot, Math.Min(cols.Center(lastCol), w - 5) - 4, Y(peaks[lastCol]) - 4);
         }
         if (_animateChart && samples.Count > 0)
@@ -854,7 +852,7 @@ public partial class MainWindow
         if (_pinnedUtc == null && _hist.System.Count > 0) ShowPillValues(_hist.System[^1]);
     }
 
-    /// <summary>Argus' metric pills: each carries its reading at the inspected moment (the latest, until the cursor picks another).</summary>
+    /// <summary>Metric pills: each carries its reading at the inspected moment (the latest, until the cursor picks another).</summary>
     private void ShowPillValues(SysSample s)
     {
         static string V(float v, string format) => float.IsNaN(v) ? "" : "   " + v.ToString(format);
@@ -867,7 +865,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The chosen app over the PC's curve, the way Argus overlays a process: dashed, in a colour of its own, with a
+    /// The chosen app over the PC's curve, dashed, in a colour of its own, with a
     /// faint fill under it, so its share of the whole is what stands out. Memory is drawn as its share of the
     /// PC's RAM, on the same 0-100% scale as the PC's. Its line comes from the process snapshots, 10 s apart
     /// (2 s in a spike), so it's bridged across them rather than broken at every missing second.
@@ -895,8 +893,8 @@ public partial class MainWindow
     /// With a baseline it's closed down to it, as a fill.
     /// </summary>
     /// <summary>
-    /// Argus' second line: the temperature over the same time, on an axis of its own on the right that shares the
-    /// left one's rows. As Argus sets it: from 30 °C (lower only if a reading is), up to the next ten above the
+    /// Second line: the temperature over the same time, on an axis of its own on the right that shares the
+    /// left one's rows. It runs from 30 °C (lower only if a reading is), up to the next ten above the
     /// hottest plus 4°, never under 60 or over 110.
     /// </summary>
     private void DrawTemperatureLine(Canvas c, float[] temps, Columns cols, double top, double bottom, int rows, double w)
@@ -1184,7 +1182,7 @@ public partial class MainWindow
         if (_pinnedUtc == null) { HideCursor(); ShowLatestIfIdle(); }
     }
 
-    /// <summary>Off the chart and nothing pinned, the Moment table shows the newest apps in view, as Argus' "Latest processes".</summary>
+    /// <summary>Off the chart and nothing pinned, the Moment table shows the newest apps in view, as "Latest processes".</summary>
     private void ShowLatestIfIdle()
     {
         if (_hoverX == null && _pinnedUtc == null && _hist.Processes.Count > 0) ShowDetailsAt(_hist.Processes[^1].Time, pinned: false);

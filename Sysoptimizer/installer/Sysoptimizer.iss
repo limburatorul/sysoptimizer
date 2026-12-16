@@ -184,7 +184,8 @@ begin
 end;
 
 { Undo what the app set up outside its folder: the logon task for background recording, and every app
-  it blocked from starting — without Sysoptimizer there'd be nothing left to unblock them with. Only IFEO
+  it blocked from starting — without Sysoptimizer there'd be nothing left to unblock them with — and Task
+  Manager, if Sysoptimizer stood in for it (taskmgr.exe would otherwise open nothing). Only IFEO
   entries carrying our marker are touched. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
@@ -194,16 +195,18 @@ var
 begin
   if CurUninstallStep <> usUninstall then Exit;
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "{#AppName}" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "{#AppName} Show" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="Sysoptimizer remote monitoring"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="Sysoptimizer phone page"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if RegGetSubkeyNames(HKLM64, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options', Names) then
     for I := 0 to GetArrayLength(Names) - 1 do
     begin
       Key := 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\' + Names[I];
-      if RegValueExists(HKLM64, Key, 'SysoptimizerBlocked') then
+      if RegValueExists(HKLM64, Key, 'SysoptimizerBlocked') or RegValueExists(HKLM64, Key, 'SysoptimizerReplaces') then
       begin
         RegDeleteValue(HKLM64, Key, 'Debugger');
         RegDeleteValue(HKLM64, Key, 'SysoptimizerBlocked');
+        RegDeleteValue(HKLM64, Key, 'SysoptimizerReplaces');
         RegDeleteKeyIfEmpty(HKLM64, Key);
       end;
     end;

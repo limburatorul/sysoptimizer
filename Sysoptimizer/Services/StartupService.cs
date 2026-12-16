@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace Sysoptimizer.Services;
 
 /// <summary>
-/// What starts with Windows, from the places Task Manager and Argus read: the Run keys (this user, all users,
+/// What starts with Windows, from the places Task Manager reads: the Run keys (this user, all users,
 /// 32-bit), both Startup folders, the scheduled tasks that run at sign-in or at boot (Windows' own, under
 /// \Microsoft, left out) and the Store apps' startup tasks. On and off is Windows' own switch, the StartupApproved entries, so an item
 /// turned off here shows as off in Task Manager too and the other way round. Entries turned off by Sysoptimizer
@@ -78,7 +78,7 @@ public static class StartupService
     }
 
     /// <param name="named">Use the program's own description as the name when it has one (a task's name is often
-    /// a code like "StartCN"; Argus shows "AMD Software Command Line Interface").</param>
+    /// a code like "StartCN").</param>
     private static StartupItem Describe(string name, string command, string location, bool on, string? file = null, string? key = null, bool named = false)
     {
         string? path = file ?? ProgramOf(command);
@@ -144,13 +144,46 @@ public static class StartupService
         approved.SetValue(valueName, state, RegistryValueKind.Binary);
     }
 
+    /// <summary>
+    /// Takes it out of Windows' startup for good: the Run value, the Startup folder shortcut, or the scheduled task.
+    /// A Store app's startup task belongs to its package and can only be turned off.
+    /// </summary>
+    public static void Delete(StartupItem item)
+    {
+        if (item.Location == PackageLocation) throw new InvalidOperationException("a Store app's startup task can only be turned off");
+        if (item.Location == LegacyDisabled)
+        {
+            using var backup = Registry.CurrentUser.OpenSubKey(BackupPath, writable: true);
+            backup?.DeleteValue(item.Name, false);
+            return;
+        }
+        if (item.Location.StartsWith(TaskPrefix))
+        {
+            dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+            service.Connect();
+            int cut = item.Key!.LastIndexOf('\\');
+            service.GetFolder(cut <= 0 ? @"\" : item.Key[..cut]).DeleteTask(item.Key[(cut + 1)..], 0);
+            return;
+        }
+        var source = Sources().First(s => s.Location == item.Location);
+        string valueName = source.Folder != null ? System.IO.Path.GetFileName(item.Command) : item.Name;
+        if (source.Folder != null) File.Delete(System.IO.Path.Combine(source.Folder, valueName));
+        else
+        {
+            using var run = source.Root.OpenSubKey(source.RunKey!, writable: true);
+            run?.DeleteValue(item.Name, false);
+        }
+        using var approved = source.Root.OpenSubKey(ApprovedPath + source.ApprovedKey, writable: true);
+        approved?.DeleteValue(valueName, false);
+    }
+
     // --- Scheduled tasks ---
 
     private const string TaskPrefix = "Scheduled task";
 
     /// <summary>
     /// The tasks set to run at sign-in (trigger 9) or at boot (8) that start a program, read through Task
-    /// Scheduler's own COM service. Windows' own (under \Microsoft) are left out, as Argus and Task Manager do.
+    /// Scheduler's own COM service. Windows' own (under \Microsoft) are left out, as Task Manager does.
     /// </summary>
     private static List<StartupItem> ScheduledTasks()
     {

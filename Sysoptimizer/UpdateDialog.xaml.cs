@@ -16,7 +16,7 @@ public partial class UpdateDialog : Window
         InitializeComponent();
         Owner = owner;
         _release = release;
-        SourceInitialized += (_, _) => WindowGlass.EnableAcrylic(this);
+        SourceInitialized += (_, _) => WindowGlass.EnableMica(this);
         Notes.Text = release.Notes.Trim() == "" ? "No release notes." : release.Notes.Trim();
         Heading.Text = $"Sysoptimizer {release.Version} is available";
         Sub.Text = $"You have {Updater.Current}. The installer is {CleanupService.FormatSize(release.AssetSize)}.";

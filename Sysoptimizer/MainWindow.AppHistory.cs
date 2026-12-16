@@ -214,7 +214,6 @@ public partial class MainWindow
             Data = SmoothRuns(values, cols, Y, baseline: null), Stroke = new SolidColorBrush(accent), StrokeThickness = 2,
             StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false,
         };
-        line.SetResourceReference(UIElement.EffectProperty, metric switch { "mem" => "LineGlowMem", "gpu" => "LineGlowGpu", _ => "LineGlowCpu" });
         c.Children.Add(line);
         c.DataContext = (cols, values, recorded, (Func<double, string>)Format);
     }
