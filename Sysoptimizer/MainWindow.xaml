@@ -176,7 +176,7 @@
                 <TabItem Header="Processes" Tag="&#xE8FD;" IsSelected="True">
                     <DockPanel>
                         <Grid>
-                            <Border x:Name="RunningPage">
+                            <Border x:Name="RunningPage" SizeChanged="RunningPage_SizeChanged">
                                 <!-- Processes page: a strip of live cards on top, the table grouped into apps and background
                                      processes with each heavy cell tinted, and this PC's parts on the right -->
                                 <DockPanel Margin="16">
@@ -234,7 +234,7 @@
                                         <Button DockPanel.Dock="Right" Content="&#xE7B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Padding="8,5" Margin="8,0,0,0" VerticalAlignment="Center"
                                                 PreviewMouseLeftButtonDown="FindWindow_Down" PreviewMouseLeftButtonUp="FindWindow_Up"
                                                 ToolTip="Find a window's process: press here, drag onto the window, let go" AutomationProperties.Name="Find a window's process" />
-                                        <TextBox x:Name="ProcessFilterBox" Style="{StaticResource SearchBox}" Width="240" HorizontalAlignment="Right" VerticalAlignment="Center" VerticalContentAlignment="Center" TextChanged="ProcessFilter_Changed"
+                                        <TextBox x:Name="ProcessFilterBox" Style="{StaticResource SearchBox}" MaxWidth="240" MinWidth="120" HorizontalAlignment="Stretch" VerticalAlignment="Center" VerticalContentAlignment="Center" TextChanged="ProcessFilter_Changed"
                                                  AutomationProperties.Name="Search processes" ToolTip="Search by name or description" />
                                     </DockPanel>
                                     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -481,8 +481,11 @@
                     <Border x:Name="ServicesPage">
                         <!-- Services table: every service, its process, state and start type; the ones worth turning off are marked -->
                         <DockPanel Margin="16">
-                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <!-- Wraps: in a narrow window the buttons move under the search instead of over the check box -->
+                            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <TextBox x:Name="ServiceSearchBox" Style="{StaticResource SearchBox}" Width="240" HorizontalAlignment="Left" TextChanged="ServiceSearch_Changed" AutomationProperties.Name="Search name, description or PID" ToolTip="Search name, description or PID" />
+                                <CheckBox x:Name="ServiceAdviceOnly" Content="Only the ones worth turning off" Margin="16,0,24,0" VerticalAlignment="Center" Click="ServiceSearch_Changed" />
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
                                     <Button Content="Start" Click="ServiceStart_Click" Margin="0,0,6,0" ToolTip="Start the ticked services" />
                                     <Button Content="Stop" Click="ServiceStop_Click" Margin="0,0,6,0" ToolTip="Stop the ticked services until the next start of Windows" />
                                     <Button Content="Restart" Click="ServiceRestart_Click" Margin="0,0,6,0" />
@@ -491,9 +494,7 @@
                                     <Button Content="Re-enable" Click="EnableServices_Click" Margin="0,0,6,0" ToolTip="Back to how Windows starts it, and start it" />
                                     <Button Content="Stop and disable" Style="{StaticResource PrimaryButton}" Click="DisableServices_Click" ToolTip="Stop it and keep it from starting again" />
                                 </StackPanel>
-                                <TextBox x:Name="ServiceSearchBox" Style="{StaticResource SearchBox}" Width="240" HorizontalAlignment="Left" TextChanged="ServiceSearch_Changed" AutomationProperties.Name="Search name, description or PID" ToolTip="Search name, description or PID" />
-                                <CheckBox x:Name="ServiceAdviceOnly" Content="Only the ones worth turning off" Margin="16,0,0,0" VerticalAlignment="Center" Click="ServiceSearch_Changed" />
-                            </DockPanel>
+                            </WrapPanel>
                             <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" TextElement.FontSize="12">
                                 <TextBlock DockPanel.Dock="Right" Text="Changing a service needs administrator rights, which Sysoptimizer runs with." Foreground="{DynamicResource TextSecondary}" />
                                 <TextBlock x:Name="ServiceCountText" Foreground="{DynamicResource TextSecondary}" />

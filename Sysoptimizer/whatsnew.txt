@@ -7,7 +7,7 @@
 ## 2.0 | 2026-12-16 | A Mac-style look, and fan control
 Sysoptimizer has a new look, after Apple's design: one calm appearance instead of sixteen themes, in light or dark.
 **The window**
-- A **sidebar** on the left, as in a Mac app: Monitor (Processes, Performance, Services, Startup, Connections, History), System (Hardware, Tools), and Settings and About. Which PC you're looking at sits at its foot.
+- A **sidebar** on the left, as in a Mac app: Monitor (Processes, Performance, Services, Startup, Connections, History), System (Hardware, Fan Controls, Tools), and Settings and About. Which PC you're looking at sits at its foot.
 - **Light or dark**: Settings → Appearance. Automatic follows Windows' app mode and changes with it.
 - Pages slide gently into place as you move between them. With Windows' animation effects off, they simply appear.
 - No coloured underlines and no glow: the chosen page, sub-page and device sit on a quiet grey fill, and the graphs are clean lines.

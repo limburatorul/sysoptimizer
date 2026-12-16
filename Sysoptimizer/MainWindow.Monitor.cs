@@ -353,6 +353,15 @@ public partial class MainWindow
         Log($"{row.Name}: {ended} ended" + (failed > 0 ? $", {failed} refused (protected)." : "."));
     }
 
+    /// <summary>
+    /// This PC's parts give way to the table in a narrow window: the table's seven number columns take about 600 px and
+    /// the names need the rest. A picked process's details still show, whatever the width.
+    /// </summary>
+    private void FitThisPcPane() =>
+        ThisPcPane.Visibility = RunningPage.ActualWidth >= 1150 || ProcessDetails.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private void RunningPage_SizeChanged(object sender, SizeChangedEventArgs e) => FitThisPcPane();
+
     // --- The picked process, in place of This PC ---
 
     private ProcessRow? _detailRow;
@@ -377,6 +386,7 @@ public partial class MainWindow
         }
         ThisPcContent.Visibility = Visibility.Collapsed;
         ProcessDetails.Visibility = Visibility.Visible;
+        FitThisPcPane();
         DetailOpenButton.Visibility = _source == null && row.Usage.Path != null ? Visibility.Visible : Visibility.Collapsed;
         ShowProcessDetails();
         if (_source == null && row.Usage.Pid > 0) _ = InspectAsync(row, row.Usage.Pid);
@@ -439,6 +449,7 @@ public partial class MainWindow
         if (_detailRow != null) _detailRow.IsSelected = false;
         _detailRow = null;
         ProcessDetails.Visibility = Visibility.Collapsed;
+        FitThisPcPane();
         ThisPcContent.Visibility = Visibility.Visible;
     }
 
