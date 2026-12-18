@@ -37,6 +37,14 @@ public sealed class FanControlRow : FanRowBase
     public double MinPercent { get => Assignment.MinPercent; set => Edit(() => Assignment.MinPercent = Math.Clamp(value, 0, 100)); }
     public double StopBelowPercent { get => Assignment.StopBelowPercent; set => Edit(() => Assignment.StopBelowPercent = Math.Clamp(value, 0, 100)); }
     public bool Hidden { get => Assignment.Hidden; set => Edit(() => Assignment.Hidden = value); }
+    public double StartPercent { get => Assignment.StartPercent; set => Edit(() => Assignment.StartPercent = Math.Clamp(value, 0, 100)); }
+    public double StepPercent { get => Assignment.StepPercent; set => Edit(() => Assignment.StepPercent = Math.Clamp(value, 0, 100)); }
+    public double AvoidFrom { get => Assignment.AvoidFrom; set => Edit(() => Assignment.AvoidFrom = Math.Clamp(value, 0, 100)); }
+    public double AvoidTo { get => Assignment.AvoidTo; set => Edit(() => Assignment.AvoidTo = Math.Clamp(value, 0, 100)); }
+
+    private string _calibration = "";
+    /// <summary>"Turns from 20% · 410 to 1,780 RPM", once calibrated; or how far a calibration has got.</summary>
+    public string CalibrationText { get => _calibration; set { _calibration = value; Raise(); } }
 
     public string RpmText { get; private set; } = "";
     public string PercentText { get; private set; } = "";

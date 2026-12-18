@@ -71,6 +71,8 @@ public partial class MainWindow : Window
         StartupList.IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) _ = LoadStartup(); };
         ServicesList.IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) _ = LoadServices(); };
         BloatwareList.ItemsSource = _bloatwareItems;
+        TasksPage.IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) _ = LoadTasks(); };
+        HostsPage.IsVisibleChanged += (_, e) => { if ((bool)e.NewValue && HostsBox.Text.Length == 0) LoadHosts(); };
 
         foreach (var t in CleanupService.Targets)
             _cleanupItems.Add(new OptionItem { Name = t.Name, Description = t.Description, Tag = t.Path });
@@ -543,6 +545,24 @@ public partial class MainWindow : Window
         TweaksList.Items.Refresh();
     }
 
+    /// <summary>Ticks a preset's tweaks and nothing else; applying stays the Apply button's.</summary>
+    private void TweakPreset_Click(object sender, RoutedEventArgs e)
+    {
+        string preset = (string)((FrameworkElement)sender).Tag;
+        foreach (var item in _tweakItems)
+        {
+            var tweak = (Tweak)item.Tag!;
+            item.IsChecked = preset switch
+            {
+                "Minimal" => tweak.Minimal,
+                "Standard" => tweak.Risk == "Safe",
+                "Advanced" => tweak.Risk != "Expert",
+                _ => false,
+            };
+        }
+        TweaksList.Items.Refresh();
+    }
+
     private void RevertTweaks_Click(object sender, RoutedEventArgs e)
     {
         foreach (var item in _tweakItems.Where(i => i.IsChecked))
@@ -582,6 +602,75 @@ public partial class MainWindow : Window
         foreach (var line in TweakService.ImportProfile(dialog.FileName, _tweaks)) Log(line);
         foreach (var item in _tweakItems) item.Note = ((Tweak)item.Tag!).IsApplied() ? "Applied" : "";
         TweaksList.Items.Refresh();
+    }
+
+    // --- Scheduled tasks ---
+
+    private List<StartupService.TaskEntry> _tasks = new();
+
+    private async Task LoadTasks()
+    {
+        bool windows = TasksWindowsBox.IsChecked == true;
+        TasksCountText.Text = "Reading Task Scheduler…";
+        try { _tasks = await Task.Run(() => StartupService.AllTasks(windows)); }
+        catch (System.Runtime.InteropServices.COMException ex) { TasksCountText.Text = $"Task Scheduler didn't answer — {ex.Message}"; return; }
+        ShowTasks();
+    }
+
+    private void ShowTasks()
+    {
+        string q = TasksSearchBox.Text.Trim();
+        var shown = _tasks.Where(t => q.Length == 0 || t.Path.Contains(q, StringComparison.OrdinalIgnoreCase) || t.Action.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        TasksList.ItemsSource = shown;
+        TasksCountText.Text = $"{shown.Count} of {_tasks.Count} tasks, {_tasks.Count(t => !t.Enabled)} off. Right-click one to run or delete it.";
+    }
+
+    private async void TasksRefresh_Click(object sender, RoutedEventArgs e) => await LoadTasks();
+
+    private void TasksSearch_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e) => ShowTasks();
+
+    /// <summary>Runs one Task Scheduler call on a task, logs what it did or why not, and reads the list again.</summary>
+    private async Task OnTask(object sender, Func<StartupService.TaskEntry, bool> confirm, Action<string> act, string done)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not StartupService.TaskEntry task || !confirm(task)) return;
+        try { await Task.Run(() => act(task.Path)); Log($"{task.Name}: {done}."); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or FileNotFoundException)
+        {
+            Log($"{task.Name}: not {done} — {ex.Message}");
+        }
+        await LoadTasks();
+    }
+
+    private async void TaskRun_Click(object sender, RoutedEventArgs e) => await OnTask(sender, _ => true, StartupService.RunTask, "started");
+
+    private async void TaskSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = ((System.Windows.Controls.CheckBox)sender).IsChecked == true;
+        await OnTask(sender, _ => true, path => StartupService.SetTaskEnabled(path, on), on ? "turned on" : "turned off");
+    }
+
+    private async void TaskDelete_Click(object sender, RoutedEventArgs e) => await OnTask(sender,
+        t => Ask($"Delete the task {t.Name}?\n\n{t.Path}\n\nTurning it off does the same and can be undone; this can't.", "Delete"),
+        StartupService.DeleteTask, "deleted");
+
+    // --- HOSTS ---
+
+    private void LoadHosts()
+    {
+        try { HostsBox.Text = File.ReadAllText(DnsService.HostsFile); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log($"HOSTS file not read — {ex.Message}"); }
+    }
+
+    private void HostsReload_Click(object sender, RoutedEventArgs e) => LoadHosts();
+
+    private void HostsSave_Click(object sender, RoutedEventArgs e)
+    {
+        try { DnsService.SaveHosts(HostsBox.Text); Log("HOSTS file saved, DNS cache flushed."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log($"HOSTS file not saved — {ex.Message} (an antivirus may guard it)");
+        }
     }
 
     // --- Startup ---
@@ -715,6 +804,30 @@ public partial class MainWindow : Window
         var (name, primary, secondary) = DnsService.Presets[presetIndex];
         bool ok = DnsService.SetDns(adapter, primary, secondary);
         Log(ok ? $"{adapter}: DNS set to {name}." : $"{adapter}: failed to set DNS to {name}.");
+    }
+
+    private async void SpeedTest_Click(object sender, RoutedEventArgs e)
+    {
+        SpeedTestButton.IsEnabled = false;
+        try
+        {
+            NetTestResult.Text = "Measuring the round trip…";
+            double ping = await NetTest.PingMs();
+            NetTestResult.Text = "Downloading…";
+            double down = await NetTest.DownloadMbps(TimeSpan.FromSeconds(8));
+            NetTestResult.Text = "Uploading…";
+            double up = await NetTest.UploadMbps(TimeSpan.FromSeconds(8));
+            NetTestResult.Text = $"↓ {down:0} Mbps   ↑ {up:0} Mbps   {ping:0} ms";
+            Log($"Internet speed: {down:0} Mbps down, {up:0} Mbps up, {ping:0} ms (Cloudflare).");
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException) { NetTestResult.Text = $"Couldn't reach Cloudflare — {ex.Message}"; }
+        finally { SpeedTestButton.IsEnabled = true; }
+    }
+
+    private async void PublicIp_Click(object sender, RoutedEventArgs e)
+    {
+        try { NetTestResult.Text = await NetTest.PublicIp() is { } ip ? $"Public IP: {ip}" : "Cloudflare didn't say."; }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException) { NetTestResult.Text = $"Couldn't reach Cloudflare — {ex.Message}"; }
     }
 
     // --- Debloat ---

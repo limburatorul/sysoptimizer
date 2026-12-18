@@ -4,6 +4,26 @@
 # WhatsNew\<x.y>.jpg (1920 x 340, made from the studio's banner template, the month it came out); the others
 # show their month's picture, WhatsNew\m<MM>.jpg, which must exist for every month listed.
 
+## 2.2 | 2026-12-18 | A mini panel, finer fans, and the internet
+**A mini panel**
+- A small window above the others with CPU, graphics card, memory and network: turn it on in Settings or from the tray menu, drag it where you want, and let clicks pass through it if you like.
+**Fan Controls**
+- **Start at**: a short push when a fan starts from a stop, so it doesn't stall. **At most % a second**: how fast a fan may speed up or slow down. **Skip from … to**: a band of speeds the fan jumps over, where it hums.
+- **Calibrate…** runs a fan from 0% to 100% and finds where it starts to turn, then offers that as its lowest speed.
+- **Also from Windows' start**: your curves hold from the moment Windows starts, before anyone signs in.
+**The internet**
+- **Today and this month**: how much each network adapter received and sent, on Performance. An alert can say when a month goes over the GB you set.
+- **Test the speed** and **Public IP**, on Hardware, through Cloudflare, only when you press them.
+- In Processes, search **:443** to see which apps use a port.
+**Tools**
+- **Tasks**: every scheduled task, with search; run, turn off or delete one. Windows' own are there when you ask for them.
+- **HOSTS**: edit Windows' HOSTS file; saving keeps a copy of the first version and clears the DNS cache.
+**Speed up**
+- Every tweak says how far it goes: **Safe**, **Caution** or **Expert**. **Minimal**, **Standard** and **Advanced** tick a set for you; Expert ones are never ticked by themselves.
+- New tweaks: Game Mode, hardware-accelerated GPU scheduling, mouse acceleration, fullscreen optimizations, Copilot, Click to Do, AI in Edge, Paint and Notepad, Fast Startup and USB selective suspend.
+**And**
+- On a laptop, Performance shows the **battery's health**: its capacity new and now, and its cycles.
+
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own
 - Load the **CPU**, the **FPU**, the **cache** and the **graphics card**, any of them together, as AIDA64 does, and watch temperatures, power, clock speed, load and fans as it runs.

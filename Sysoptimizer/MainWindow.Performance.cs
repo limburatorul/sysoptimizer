@@ -32,7 +32,7 @@ public partial class MainWindow
         public Queue<(DateTime Time, double Value)>? History2;
         public Queue<(DateTime Time, double Value)>? Overlay2; // drawn dashed on the second chart: a disk's writes
         private readonly Dictionary<string, (Run Value, Run Unit)> _stats = new();
-        private readonly HashSet<string> _specs = new();
+        private readonly Dictionary<string, TextBlock> _specs = new();
 
         /// <summary>One live figure, its unit set smaller (41 %, 3.94 GHz); a null value hides it (no temperature without the sensor driver).</summary>
         public void Stat(string label, string? value, string unit = "")
@@ -60,15 +60,16 @@ public partial class MainWindow
             if (runs.Unit.Text != shownUnit) runs.Unit.Text = shownUnit;
         }
 
-        /// <summary>A line of the specifications table on the right: what the part is, not what it's doing.</summary>
+        /// <summary>A line of the specifications table on the right: what the part is (a later value replaces the first).</summary>
         public void Spec(string label, string? value)
         {
-            if (value == null || !_specs.Add(label)) return;
+            if (value == null) return;
+            if (_specs.TryGetValue(label, out var shown)) { if (shown.Text != value) shown.Text = value; return; }
             int row = SpecsGrid.RowDefinitions.Count;
             SpecsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var name = new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(0, 0, 24, 8) };
             name.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-            var text = new TextBlock { Text = value, FontSize = 13, Margin = new Thickness(0, 0, 0, 8), TextTrimming = TextTrimming.CharacterEllipsis };
+            var text = _specs[label] = new TextBlock { Text = value, FontSize = 13, Margin = new Thickness(0, 0, 0, 8), TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetRow(name, row);
             Grid.SetRow(text, row);
             Grid.SetColumn(text, 1);
@@ -625,11 +626,17 @@ public partial class MainWindow
             net.Stat("Receive", $"{n.DownMbps:0.0}", "Mbps");
             net.Stat("Send", $"{n.UpMbps:0.0}", "Mbps");
             net.Stat("Gateway latency", n.LatencyAvailable ? $"{n.LatencyMs:0}" : "n/a", n.LatencyAvailable ? "ms" : "");
+            var month = DateTime.Today.AddDays(1 - DateTime.Today.Day);
+            var (todayIn, todayOut) = _traffic.Total(DateTime.Today, DateTime.Today, n.Name);
+            var (monthIn, monthOut) = _traffic.Total(month, DateTime.Today, n.Name);
             net.Spec("Adapter", n.Model);
             net.Spec("Link speed", Unless(n.LinkSpeedMbps <= 0, () => n.LinkSpeedMbps >= 1000 ? $"{n.LinkSpeedMbps / 1000:0.#} Gbps" : $"{n.LinkSpeedMbps:0} Mbps"));
+            net.Spec("Today", $"{Gb(todayIn)} ↓  {Gb(todayOut)} ↑");
+            net.Spec("This month", $"{Gb(monthIn)} ↓  {Gb(monthOut)} ↑");
         }
 
         ShowBattery(snap);
+        static string Gb(double gb) => gb >= 100 ? $"{gb:0} GB" : gb >= 1 ? $"{gb:0.0} GB" : $"{gb * 1024:0} MB";
 
         // The cards over the process table.
         double diskMBs = snap.Disks.Sum(d => d.ReadMBs + d.WriteMBs), netMbps = snap.Nets.Sum(n => n.DownMbps + n.UpMbps);
@@ -701,6 +708,12 @@ public partial class MainWindow
         _battery.Stat("Charge", $"{b.Percent:0}", "%");
         _battery.Stat("Rate", Unless(double.IsNaN(b.Watts), () => $"{b.Watts:0.0}"), "W");
         _battery.Stat("Time left", left);
+        if (_source == null && _specs is { BatteryDesignWh: > 0 } s)
+        {
+            _battery.Spec("Capacity when new", $"{s.BatteryDesignWh:0.0} Wh");
+            _battery.Spec("Capacity now", Unless(s.BatteryFullWh <= 0, () => $"{s.BatteryFullWh:0.0} Wh ({s.BatteryFullWh / s.BatteryDesignWh * 100:0}% of new)"));
+            _battery.Spec("Charge cycles", Unless(s.BatteryCycles <= 0, () => s.BatteryCycles.ToString()));
+        }
     }
 
     /// <summary>Switching PCs: the curves, disks, adapters and battery start over for the new one, and only this PC shows its parts.</summary>

@@ -23,6 +23,8 @@ public sealed class HardwareSpecs
     public List<DiskSpec> Disks = new();
     public string? GpuDriver;
     public double GpuMemoryGB;
+    public double BatteryDesignWh, BatteryFullWh; // a laptop's battery: what it held new, what it holds now
+    public int BatteryCycles;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetLogicalProcessorInformationEx(int relationship, IntPtr buffer, ref int length);
@@ -39,7 +41,22 @@ public sealed class HardwareSpecs
         Try(() => ReadMemory(specs));
         Try(() => ReadDisks(specs));
         Try(() => ReadGpu(specs));
+        Try(() => ReadBattery(specs));
         return specs;
+    }
+
+    /// <summary>The battery's wear, from the driver's own figures in root\wmi (mWh); a desktop has none, and many batteries give no cycle count.</summary>
+    private static void ReadBattery(HardwareSpecs specs)
+    {
+        static double Sum(string query, string field)
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\wmi", query);
+            return searcher.Get().Cast<ManagementObject>().Sum(o => Convert.ToDouble(o[field] ?? 0));
+        }
+        specs.BatteryDesignWh = Sum("SELECT DesignedCapacity FROM BatteryStaticData", "DesignedCapacity") / 1000;
+        if (specs.BatteryDesignWh <= 0) return;
+        specs.BatteryFullWh = Sum("SELECT FullChargedCapacity FROM BatteryFullChargedCapacity", "FullChargedCapacity") / 1000;
+        specs.BatteryCycles = (int)Sum("SELECT CycleCount FROM BatteryCycleCount", "CycleCount");
     }
 
     private static void Try(Action read)

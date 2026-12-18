@@ -24,6 +24,8 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (e.Args.Length == 2 && e.Args[0] == BackgroundMode.FansArgument) { RunFansOnly(e.Args[1]); return; }
+
         // One instance only: a second recorder would write every sample into the history twice. A second
         // launch instead asks the running one (often hidden in the tray) to show itself, then exits.
         _singleInstance = new Mutex(true, @"Local\Sysoptimizer.SingleInstance", out bool first);
@@ -83,6 +85,35 @@ public partial class App : System.Windows.Application
             }
         }) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "Ecosystem" }.Start();
         Exit += (_, _) => ShareGames();
+    }
+
+    /// <summary>
+    /// The boot task's Sysoptimizer (BackgroundMode.RegisterFans): no window, only the fans, from Windows' start. While the
+    /// signed-in app runs it lets go and the app drives them; when the app is gone (signed out, closed) it takes them
+    /// back, from fans.json as the app last saved it.
+    /// </summary>
+    private void RunFansOnly(string fansFile)
+    {
+        _singleInstance = new Mutex(true, @"Global\Sysoptimizer.FansOnly", out bool first);
+        if (!first) { Shutdown(); return; }
+        string data = Path.GetDirectoryName(fansFile)!;
+        HistoryStore.Folder = Path.Combine(data, "history"); // where FanSettings.File looks
+        AppLog.File = Path.Combine(data, "sysoptimizer-fans.log");
+        AppLog.Write($"Sysoptimizer {Updater.Current}: fans from Windows' start");
+        new Thread(() =>
+        {
+            FanService? fans = null;
+            int self = Environment.ProcessId;
+            while (true)
+            {
+                var running = System.Diagnostics.Process.GetProcessesByName("Sysoptimizer");
+                bool appRunning = running.Any(p => p.Id != self && p.SessionId != 0);
+                foreach (var p in running) p.Dispose();
+                if (appRunning && fans != null) { fans.Dispose(); fans = null; AppLog.Write("Fans handed to the signed-in app"); }
+                else if (!appRunning && fans == null && FanSettings.Load() is { Enabled: true } settings) { fans = new FanService(settings); AppLog.Write($"Fans on profile {settings.Profile.Name}"); }
+                Thread.Sleep(2000);
+            }
+        }) { IsBackground = true, Name = "Fans only" }.Start();
     }
 
     private static bool SameFolder(string a, string b) =>

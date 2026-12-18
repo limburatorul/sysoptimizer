@@ -29,11 +29,35 @@ public static class BackgroundMode
 
     public static void RemoveShow() => Schtasks($"/Delete /TN \"{ShowTaskName}\" /F");
 
+    public const string FansTaskName = "Sysoptimizer fans";
+    public const string FansArgument = "--fans";
+
+    /// <summary>
+    /// A task that starts with Windows, as SYSTEM, before anyone signs in: Sysoptimizer with no window, keeping the fans
+    /// on their curves (FanControl runs as a service for the same reason) until the signed-in app takes them over.
+    /// </summary>
+    /// <param name="fansFile">The signed-in user's fans.json: SYSTEM's own AppData is somewhere else.</param>
+    public static string? RegisterFans(string fansFile) => Create(FansTaskName, trigger: "<Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>",
+        policy: "IgnoreNew", arguments: $"{FansArgument} \"{SecurityElement.Escape(fansFile)}\"", asSystem: true);
+
+    public static void RemoveFans() => Schtasks($"/Delete /TN \"{FansTaskName}\" /F");
+
+    /// <summary>
+    /// Whether the boot task is there; when it is, it's started too (a no-op while it runs), as an update or a
+    /// crash ends it and it would otherwise wait for the next boot to keep the fans after a sign-out.
+    /// </summary>
+    public static bool FansRegistered()
+    {
+        if (!Schtasks($"/Query /TN \"{FansTaskName}\"").Item1) return false;
+        Schtasks($"/Run /TN \"{FansTaskName}\"");
+        return true;
+    }
+
     /// <returns>Null on success, otherwise schtasks' error.</returns>
     public static string? Register()
         => Create(TaskName, trigger: "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>", policy: "IgnoreNew", arguments: TrayArgument);
 
-    private static string? Create(string taskName, string trigger, string policy, string arguments)
+    private static string? Create(string taskName, string trigger, string policy, string arguments, bool asSystem = false)
     {
         // Built as XML rather than schtasks flags: the flag form leaves the defaults that would kill a
         // tray app — stop after 3 days, don't start on battery, stop when unplugged.
@@ -42,7 +66,7 @@ public static class BackgroundMode
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
               {trigger.Replace("{user}", user)}
-              <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+              <Principals><Principal id="Author">{(asSystem ? "<UserId>S-1-5-18</UserId>" : $"<UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>")}<RunLevel>HighestAvailable</RunLevel></Principal></Principals>
               <Settings>
                 <MultipleInstancesPolicy>{policy}</MultipleInstancesPolicy>
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>

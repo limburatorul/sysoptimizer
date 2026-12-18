@@ -25,6 +25,7 @@ public partial class MainWindow
         FanCurvesList.ItemsSource = _curveRows;
         ShowFanProfile();
         InitTrayTemp();
+        ShowFanBoot();
         // The fan thread opens the hardware a second time beside the sensors' (LibreHardwareMonitor locks the chip
         // between them): only when the control is on, or the page is looked at.
         if (_fanSettings.Enabled) StartFans();
@@ -38,6 +39,47 @@ public partial class MainWindow
     }
 
     private void StartFans() => _fanService ??= new FanService(_fanSettings);
+
+    private async void ShowFanBoot() => FanBootBox.IsChecked = await Task.Run(BackgroundMode.FansRegistered);
+
+    private string CalibrationSummary(string id)
+    {
+        if (!_fanSettings.Calibrations.TryGetValue(id, out var points) || points.Count == 0) return "";
+        double top = points.Max(p => p[1]);
+        return FanMath.SpinsFrom(points) is { } from
+            ? $"Turns from {from:0}% · {points.First(p => p[0] == from)[1]:N0} to {top:N0} RPM"
+            : "Never turned when calibrated: no speed reading, or not a fan";
+    }
+
+    /// <summary>
+    /// Runs one fan through 0, 10 … 100%, 4 seconds each, and keeps its speed at each (FanControl's calibration):
+    /// where it starts turning, so "Never under" can be set just above it.
+    /// </summary>
+    private async void FanCalibrate_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not FanControlRow row) return;
+        if (_fanService == null) { Ask("Tick Sysoptimizer controls the fans first.", no: null); return; }
+        if (!Ask($"Run {row.Name} from 0% to 100% in steps? It takes about 45 seconds and it may get loud; it stops for a few seconds at the start. Its own setting comes back afterwards.", "Calibrate")) return;
+        var points = new List<double[]>();
+        try
+        {
+            for (int percent = 0; percent <= 100; percent += 10)
+            {
+                row.CalibrationText = $"Calibrating: {percent}%…";
+                _fanService.Override(row.Id, percent);
+                await Task.Delay(percent == 0 ? 6000 : 4000); // from wherever it was down to a stop takes longer
+                double rpm = _fanService.Latest?.Controls.FirstOrDefault(c => c.Id == row.Id)?.Rpm ?? double.NaN;
+                points.Add(new[] { (double)percent, double.IsNaN(rpm) ? 0 : rpm });
+            }
+        }
+        finally { _fanService.Override(row.Id, null); }
+        _fanSettings.Calibrations[row.Id] = points;
+        FansChanged();
+        row.CalibrationText = CalibrationSummary(row.Id);
+        if (FanMath.SpinsFrom(points) is { } from && from > row.MinPercent
+            && Ask($"{row.Name} starts turning at {from:0}%. Set its \"Never under\" to {from:0}%, so it never stalls below that?", "Set it", "Leave it"))
+            row.MinPercent = from;
+    }
 
     /// <summary>Saves after an edit and hands the settings to the fan thread.</summary>
     private void FansChanged()
@@ -99,6 +141,7 @@ public partial class MainWindow
             {
                 if (!profile.Controls.TryGetValue(state.Id, out var assignment)) profile.Controls[state.Id] = assignment = new FanAssignment();
                 _fanRows.Add(row = new FanControlRow { Id = state.Id, Group = state.Group, DefaultName = state.Name, Assignment = assignment, Curves = _curveRows, Changed = FansChanged });
+                row.CalibrationText = CalibrationSummary(state.Id);
             }
             row.Show(state);
             if (!_fanChoices.Contains(row)) _fanChoices.Add(row);
@@ -120,6 +163,14 @@ public partial class MainWindow
             ? "Off: the motherboard and the graphics card run their fans themselves."
             : driven == 0 ? "On, but every fan below is still on its motherboard's own control: pick a fixed speed or a curve for it."
             : $"On: {driven} fan{(driven == 1 ? "" : "s")} follow{(driven == 1 ? "s" : "")} profile \"{_fanSettings.Profile.Name}\". They go back to the motherboard when Sysoptimizer closes.";
+    }
+
+    private async void FanBoot_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = FanBootBox.IsChecked == true;
+        string? error = await Task.Run(() => { if (!on) { BackgroundMode.RemoveFans(); return null; } return BackgroundMode.RegisterFans(FanSettings.File); });
+        if (error != null) { FanBootBox.IsChecked = false; Log($"Couldn't set the fans to start with Windows — {error}"); }
+        else Log(on ? "The fans now follow their curves from Windows' start." : "The fans are the motherboard's again until you sign in.");
     }
 
     private void FanEnabled_Click(object sender, RoutedEventArgs e)

@@ -237,6 +237,62 @@ public static class StartupService
         return items;
     }
 
+    // --- Every scheduled task (the Tasks page in Tools) ---
+
+    /// <summary>One task as the Tasks page lists it; Path is Task Scheduler's own, "\\Folder\\Name".</summary>
+    public sealed record TaskEntry(string Path, string Name, string Folder, bool Enabled, string State, string NextRun, string LastRun, string Action);
+
+    private static dynamic TaskService()
+    {
+        dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+        service.Connect();
+        return service;
+    }
+
+    /// <summary>Every task this account can read; Windows' own (under \\Microsoft) only when asked.</summary>
+    public static List<TaskEntry> AllTasks(bool windowsOwn)
+    {
+        var items = new List<TaskEntry>();
+        static string When(DateTime time) => time.Year < 2000 ? "" : time.ToString("g");
+        void Walk(dynamic folder)
+        {
+            string path = folder.Path;
+            if (!windowsOwn && path.StartsWith(@"\Microsoft", StringComparison.OrdinalIgnoreCase)) return;
+            try
+            {
+                foreach (dynamic task in folder.GetTasks(1)) // 1: hidden ones too
+                {
+                    string action = "";
+                    foreach (dynamic a in task.Definition.Actions)
+                    {
+                        action = (int)a.Type == 0 ? $"{(string?)a.Path} {(string?)a.Arguments}".Trim() : "(a COM handler or a message)";
+                        break;
+                    }
+                    int state = task.State, result = task.LastTaskResult;
+                    DateTime last = task.LastRunTime;
+                    string lastText = When(last);
+                    if (lastText.Length > 0) lastText += result == 0 ? " · OK" : $" · 0x{result:X}";
+                    items.Add(new TaskEntry((string)task.Path, (string)task.Name, path, (bool)task.Enabled,
+                        state switch { 1 => "Off", 2 => "Queued", 4 => "Running", _ => "Ready" }, When(task.NextRunTime), lastText, action));
+                }
+                foreach (dynamic sub in folder.GetFolders(0)) Walk(sub);
+            }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException) { } // a folder this account may not read
+        }
+        Walk(TaskService().GetFolder(@"\"));
+        return items;
+    }
+
+    public static void RunTask(string path) => TaskService().GetFolder(@"\").GetTask(path).Run(null);
+
+    public static void SetTaskEnabled(string path, bool on) => TaskService().GetFolder(@"\").GetTask(path).Enabled = on;
+
+    public static void DeleteTask(string path)
+    {
+        int cut = path.LastIndexOf('\\');
+        TaskService().GetFolder(cut <= 0 ? @"\" : path[..cut]).DeleteTask(path[(cut + 1)..], 0);
+    }
+
     // --- Store apps ---
 
     private const string PackageLocation = "App package (current user)";

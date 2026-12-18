@@ -125,6 +125,7 @@ public partial class MainWindow
         (AlertDiskCheck, AlertDiskBox, "DiskFree", 10, 1, 50),
         (AlertBatteryCheck, AlertBatteryBox, "Battery", 15, 5, 90),
         (AlertDeviceBatteryCheck, AlertDeviceBatteryBox, "DeviceBattery", 20, 5, 90),
+        (AlertDataCheck, AlertDataBox, "DataMonthGB", 1000, 1, 100000),
     };
 
     private int _alertCpuTemp, _alertGpuTemp, _alertMem, _alertAppCpu, _alertAppMinutes, _alertAppMem, _alertDisk, _alertBattery, _alertDeviceBattery;
@@ -139,7 +140,7 @@ public partial class MainWindow
             foreach (var (check, box, name, def, _, _) in AlertFields)
             {
                 box.Text = (key?.GetValue(name) is int v ? v : def).ToString();
-                check.IsChecked = key?.GetValue(CheckName(check)) is int on ? on == 1 : true; // all on until switched off
+                check.IsChecked = key?.GetValue(CheckName(check)) is int on ? on == 1 : check != AlertDataCheck; // all on until switched off, but a data cap is yours to set
             }
             AlertUnsignedCheck.IsChecked = key?.GetValue(CheckName(AlertUnsignedCheck)) is int u ? u == 1 : true;
             AlertCoolingCheck.IsChecked = key?.GetValue(CheckName(AlertCoolingCheck)) is int c ? c == 1 : true;
@@ -188,6 +189,22 @@ public partial class MainWindow
         (_alertAppMem, _alertDisk, _alertBattery) = (values["AppMemGB"], values["DiskFree"], values["Battery"]);
         (_alertAppMemOn, _alertDiskOn, _alertBatteryOn) = (AlertAppMemCheck.IsChecked == true, AlertDiskCheck.IsChecked == true, AlertBatteryCheck.IsChecked == true);
         (_alertDeviceBattery, _alertDeviceBatteryOn) = (values["DeviceBattery"], AlertDeviceBatteryCheck.IsChecked == true);
+        (_alertData, _alertDataOn) = (values["DataMonthGB"], AlertDataCheck.IsChecked == true);
+    }
+
+    private int _alertData;
+    private bool _alertDataOn;
+    private string? _dataAlertedMonth; // once a month is enough
+
+    private void CheckDataCap()
+    {
+        if (!_alertDataOn) return;
+        string month = DateTime.Today.ToString("yyyy-MM");
+        if (_dataAlertedMonth == month) return;
+        var (received, sent) = _traffic.Total(DateTime.Today.AddDays(1 - DateTime.Today.Day), DateTime.Today);
+        if (received + sent < _alertData) return;
+        _dataAlertedMonth = month;
+        Alert("data-month", $"Internet use this month: {received + sent:0} GB ({received:0} received, {sent:0} sent), over your {_alertData} GB");
     }
 
     private int CurrentAlertValue(string name, int fallback)
@@ -196,7 +213,7 @@ public partial class MainWindow
         {
             "CpuTemp" => _alertCpuTemp, "GpuTemp" => _alertGpuTemp, "Memory" => _alertMem,
             "AppCpu" => _alertAppCpu, "AppMinutes" => _alertAppMinutes, "AppMemGB" => _alertAppMem,
-            "DiskFree" => _alertDisk, "DeviceBattery" => _alertDeviceBattery, _ => _alertBattery,
+            "DiskFree" => _alertDisk, "DeviceBattery" => _alertDeviceBattery, "DataMonthGB" => _alertData, _ => _alertBattery,
         };
         return v > 0 ? v : fallback;
     }
@@ -223,6 +240,7 @@ public partial class MainWindow
             () => $"The CPU was held to {snap.CpuPerfLimit:0}% of its base speed for over {ThrottleSeconds} s — by heat, power or the motherboard, not the power plan"
                   + (double.IsNaN(snap.CpuTempC) ? "" : $" (CPU at {snap.CpuTempC:0}°C)"));
         TrackGame(snap, processes, throttled);
+        CheckDataCap();
         StressTick(snap, throttled);
         ShowTrayBatteries(snap.Peripherals);
 

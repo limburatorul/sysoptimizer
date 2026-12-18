@@ -235,7 +235,7 @@
                                                 PreviewMouseLeftButtonDown="FindWindow_Down" PreviewMouseLeftButtonUp="FindWindow_Up"
                                                 ToolTip="Find a window's process: press here, drag onto the window, let go" AutomationProperties.Name="Find a window's process" />
                                         <TextBox x:Name="ProcessFilterBox" Style="{StaticResource SearchBox}" MaxWidth="240" MinWidth="120" HorizontalAlignment="Stretch" VerticalAlignment="Center" VerticalContentAlignment="Center" TextChanged="ProcessFilter_Changed"
-                                                 AutomationProperties.Name="Search processes" ToolTip="Search by name or description" />
+                                                 AutomationProperties.Name="Search processes" ToolTip="Search by name or description; :443 or port:443 finds what uses that port" />
                                     </DockPanel>
                                     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                                         <StackPanel x:Name="BlockedPanel" Visibility="Collapsed" Margin="0,0,0,8">
@@ -1006,6 +1006,14 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </StackPanel>
+                                <TextBlock Text="Internet" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,16,0,8" />
+                                <DockPanel>
+                                    <Button x:Name="SpeedTestButton" Content="Test the speed" Click="SpeedTest_Click" Margin="0,0,6,0" ToolTip="About 20 seconds, through Cloudflare's speed test" />
+                                    <Button x:Name="PublicIpButton" Content="Public IP" Click="PublicIp_Click" Margin="0,0,10,0" ToolTip="The address the internet sees, from Cloudflare" />
+                                    <TextBox x:Name="NetTestResult" IsReadOnly="True" BorderThickness="0" Background="Transparent" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}"
+                                             AutomationProperties.Name="Speed test or public IP result" />
+                                </DockPanel>
+                                <TextBlock Text="Runs only when you press it, against Cloudflare's servers (speed.cloudflare.com); downloading and uploading for a few seconds uses some of your data." Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
@@ -1059,6 +1067,8 @@
                                                   ToolTip="Off: every fan is the motherboard's and the graphics card's own, as without Sysoptimizer" />
                                         <TextBlock x:Name="FanStatusText" Style="{StaticResource FanNote}" Margin="26,4,0,0" TextWrapping="Wrap"
                                                    Text="Off: the motherboard and the graphics card run their fans themselves." />
+                                        <CheckBox x:Name="FanBootBox" Content="Also from Windows' start, before anyone signs in" Margin="0,10,0,0" Click="FanBoot_Click"
+                                                  ToolTip="A task starts Sysoptimizer without a window at boot, as Windows itself, and keeps the fans on this profile until you sign in and the app takes over; again after you sign out" />
                                         <WrapPanel Margin="0,12,0,0">
                                             <CheckBox x:Name="TrayTempBox" Content="A number in the tray" VerticalAlignment="Center" Click="TrayTemp_Click"
                                                       ToolTip="A temperature or a usage: its number takes the place of Sysoptimizer's icon by the clock, with the same menu" />
@@ -1112,13 +1122,34 @@
                                                 </DockPanel>
                                                 <ComboBox x:Name="CurvePick" Margin="0,8,0,0" Visibility="Collapsed" ItemsSource="{Binding Curves}" DisplayMemberPath="Name"
                                                           SelectedValuePath="Id" SelectedValue="{Binding Curve}" AutomationProperties.Name="Which curve" />
-                                                <StackPanel x:Name="Limits" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
-                                                    <TextBlock Text="Never under" Style="{StaticResource FanNote}" />
-                                                    <TextBox Text="{Binding MinPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The slowest it may run: below this some fans stall" />
-                                                    <TextBlock Text="%   stop under" Style="{StaticResource FanNote}" />
-                                                    <TextBox Text="{Binding StopBelowPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Below this the fan stops (0: never)" />
-                                                    <TextBlock Text="%" Style="{StaticResource FanNote}" />
+                                                <StackPanel x:Name="Limits" Margin="0,10,0,0" Visibility="Collapsed">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="Never under" Style="{StaticResource FanNote}" />
+                                                        <TextBox Text="{Binding MinPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The slowest it may run: below this some fans stall" />
+                                                        <TextBlock Text="%   stop under" Style="{StaticResource FanNote}" />
+                                                        <TextBox Text="{Binding StopBelowPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Below this the fan stops (0: never)" />
+                                                        <TextBlock Text="%" Style="{StaticResource FanNote}" />
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <TextBlock Text="Start at" Style="{StaticResource FanNote}" />
+                                                        <TextBox Text="{Binding StartPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="From a stop, at least this for 2 seconds so it spins up (0: no kick)" />
+                                                        <TextBlock Text="%   at most" Style="{StaticResource FanNote}" />
+                                                        <TextBox Text="{Binding StepPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The most its speed changes in a second, so it ramps instead of jumping (0: at once)" />
+                                                        <TextBlock Text="% a second" Style="{StaticResource FanNote}" />
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                        <TextBlock Text="Skip from" Style="{StaticResource FanNote}" />
+                                                        <TextBox Text="{Binding AvoidFrom, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Speeds between these two are skipped, to the nearer one: where it rattles or hums (both 0: none)" />
+                                                        <TextBlock Text="%   to" Style="{StaticResource FanNote}" />
+                                                        <TextBox Text="{Binding AvoidTo, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Speeds between these two are skipped, to the nearer one: where it rattles or hums (both 0: none)" />
+                                                        <TextBlock Text="%" Style="{StaticResource FanNote}" />
+                                                    </StackPanel>
                                                 </StackPanel>
+                                                <DockPanel Margin="0,10,0,0">
+                                                    <Button DockPanel.Dock="Right" Content="Calibrate…" Click="FanCalibrate_Click" Padding="10,4"
+                                                            ToolTip="Runs it from 0% to 100% in steps for about 45 seconds and notes its speed at each: where it starts, how fast it goes" />
+                                                    <TextBlock Text="{Binding CalibrationText}" Style="{StaticResource FanNote}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                </DockPanel>
                                             </StackPanel>
                                         </Border>
                                         <DataTemplate.Triggers>
@@ -1368,6 +1399,8 @@
                                     <RadioButton Content="Apps" GroupName="ToolsGroups" Tag="{Binding ElementName=InstallPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Install and update apps with winget" />
                                     <RadioButton Content="Files" GroupName="ToolsGroups" Tag="{Binding ElementName=FilesGroup}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Duplicate and large files" />
                                     <RadioButton Content="Schedule" GroupName="ToolsGroups" Tag="{Binding ElementName=SchedulePage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Run things on their own, on this PC or the watched ones" />
+                                    <RadioButton Content="Tasks" GroupName="ToolsGroups" Tag="{Binding ElementName=TasksPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Every scheduled task: run, turn off or delete one" />
+                                    <RadioButton Content="HOSTS" GroupName="ToolsGroups" Tag="{Binding ElementName=HostsPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Edit Windows' HOSTS file" />
                                 </StackPanel>
                         <Grid>
                                 <DockPanel x:Name="CleanGroup">
@@ -1449,13 +1482,22 @@
                                                     <Button Content="Revert selected" Click="RevertTweaks_Click" Margin="0,0,8,0" />
                                                     <Button Content="Apply selected" Style="{StaticResource PrimaryButton}" Click="ApplyTweaks_Click" />
                                                 </StackPanel>
+                                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                                                    <TextBlock Text="Select" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0" />
+                                                    <Button Content="Minimal" Tag="Minimal" Click="TweakPreset_Click" Margin="0,0,6,0" ToolTip="Privacy and ads only: nothing changes how Windows looks or behaves" />
+                                                    <Button Content="Standard" Tag="Standard" Click="TweakPreset_Click" Margin="0,0,6,0" ToolTip="Everything marked Safe" />
+                                                    <Button Content="Advanced" Tag="Advanced" Click="TweakPreset_Click" Margin="0,0,6,0" ToolTip="Safe and Caution: read what each trades away. Expert ones are never picked for you" />
+                                                    <Button Content="None" Tag="None" Click="TweakPreset_Click" />
+                                                    <TextBlock Text="then Apply selected" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="10,0,0,0" FontSize="11" />
+                                                </StackPanel>
                                                 <ScrollViewer Style="{StaticResource GlassScrollViewer}">
                                                     <ItemsControl x:Name="TweaksList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
                                                                 <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="0,10">
                                                                     <DockPanel>
-                                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Note}" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" FontSize="11" />
+                                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Note}" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" FontSize="11" Width="44" />
+                                                                        <TextBlock x:Name="RiskTag" DockPanel.Dock="Right" Text="{Binding Tag.Risk}" Foreground="{DynamicResource StatusGood}" VerticalAlignment="Top" FontSize="11" Margin="0,0,12,0" />
                                                                         <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}">
                                                                             <StackPanel>
                                                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
@@ -1464,7 +1506,11 @@
                                                                         </CheckBox>
                                                                     </DockPanel>
                                                                 </Border>
-                                                            </DataTemplate>
+                                                                <DataTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding Tag.Risk}" Value="Caution"><Setter TargetName="RiskTag" Property="Foreground" Value="{DynamicResource StatusWarn}" /></DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tag.Risk}" Value="Expert"><Setter TargetName="RiskTag" Property="Foreground" Value="{DynamicResource StatusBad}" /></DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                 </ScrollViewer>
@@ -1624,6 +1670,71 @@
                                     </ScrollViewer>
                                 </DockPanel>
                             </Border>
+                            <Border Visibility="Collapsed" x:Name="TasksPage">
+                                <DockPanel Margin="16">
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="Refresh" Click="TasksRefresh_Click" />
+                                        <CheckBox x:Name="TasksWindowsBox" DockPanel.Dock="Right" Content="Windows' own too" Margin="0,0,12,0" VerticalAlignment="Center" Click="TasksRefresh_Click"
+                                                  ToolTip="The tasks under \Microsoft: Windows needs most of them, so look before you turn one off" />
+                                        <TextBox x:Name="TasksSearchBox" Style="{StaticResource SearchBox}" Tag="Search name, folder or program" Width="260" HorizontalAlignment="Left" TextChanged="TasksSearch_Changed"
+                                                 AutomationProperties.Name="Search name, folder or program" />
+                                    </DockPanel>
+                                    <TextBlock x:Name="TasksCountText" DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="12" Foreground="{DynamicResource TextSecondary}" Text="Right-click a task to run or delete it." />
+                                    <Grid DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="260" /><ColumnDefinition Width="70" /><ColumnDefinition Width="80" /><ColumnDefinition Width="140" /><ColumnDefinition Width="190" /><ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Name" />
+                                        <TextBlock Grid.Column="1" Text="On" />
+                                        <TextBlock Grid.Column="2" Text="Status" />
+                                        <TextBlock Grid.Column="3" Text="Next run" />
+                                        <TextBlock Grid.Column="4" Text="Last run" />
+                                        <TextBlock Grid.Column="5" Text="Program" />
+                                    </Grid>
+                                    <ItemsControl x:Name="TasksList" Style="{StaticResource VirtualList}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="0,7" Background="Transparent">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Run now" Click="TaskRun_Click" />
+                                                            <MenuItem Header="Delete…" Click="TaskDelete_Click" />
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="260" /><ColumnDefinition Width="70" /><ColumnDefinition Width="80" /><ColumnDefinition Width="140" /><ColumnDefinition Width="190" /><ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                            <TextBlock Text="{Binding Folder}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Enabled, Mode=OneWay}" Click="TaskSwitch_Click" VerticalAlignment="Center"
+                                                                  AutomationProperties.Name="{Binding Name, StringFormat='{}{0} is on'}" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding NextRun}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding LastRun}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="When it last ran, and what it returned: OK, or its error code" />
+                                                        <TextBlock Grid.Column="5" Text="{Binding Action}" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Action}" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </DockPanel>
+                            </Border>
+                            <Border Visibility="Collapsed" x:Name="HostsPage">
+                                <DockPanel Margin="16">
+                                    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,0,0,10"
+                                               Text="Windows' HOSTS file: a name on a line after an address goes to that address instead of where DNS sends it; 0.0.0.0 blocks it. Lines starting with # are notes. The first save keeps the old file as hosts.sysoptimizer.bak beside it." />
+                                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button Content="Reload" Click="HostsReload_Click" Margin="0,0,8,0" ToolTip="Read the file again, dropping what isn't saved" />
+                                        <Button Content="Save" Style="{StaticResource PrimaryButton}" Click="HostsSave_Click" ToolTip="Write it and flush Windows' DNS cache, so it counts at once" />
+                                    </StackPanel>
+                                    <TextBox x:Name="HostsBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                                             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Padding="8" AutomationProperties.Name="HOSTS file" />
+                                </DockPanel>
+                            </Border>
                         </Grid>
                     </DockPanel>
                 </TabItem>
@@ -1698,7 +1809,15 @@
                                                           Click="ReplaceTaskManager_Click" ToolTip="Undone by unticking it, or by uninstalling Sysoptimizer" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Style="{StaticResource SettingsCard}">
+                                        <Border Style="{StaticResource SettingsCard}" Margin="0,16,0,0">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource SettingsTitle}" Text="Mini panel" />
+                                                <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,10" Text="A small window over every other with the CPU, the graphics card, memory and the network. Drag it where you like; right-click it, or untick this, to hide it. The tray menu has it too." />
+                                                <CheckBox x:Name="MiniPanelBox" Content="Show the mini panel" Click="MiniPanel_Click" />
+                                                <CheckBox x:Name="MiniPanelClickThroughBox" Content="Let clicks pass through it to the window underneath (it can't be dragged then)" Margin="0,8,0,0" Click="MiniPanelClickThrough_Click" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource SettingsCard}" Margin="0,16,0,0">
                                             <StackPanel>
                                                 <TextBlock Style="{StaticResource SettingsTitle}" Text="Alerts" />
                                                 <TextBlock Style="{StaticResource SettingsNote}" Margin="0,2,0,12" Text="A notification in the corner of the screen, and an entry in Activity → Events." />
@@ -1768,6 +1887,13 @@
                                                         <CheckBox x:Name="AlertThrottleCheck" Margin="0,5" Click="AlertSetting_Changed" Content="The CPU slows itself down"
                                                                   AutomationProperties.HelpText="When heat, power or the motherboard hold the CPU under its base speed for 10 s — not the power plan you picked. The moment is kept in Events." />
                                                         <TextBlock Style="{StaticResource AlertNote}" Text="{Binding (AutomationProperties.HelpText), ElementName=AlertThrottleCheck}" />
+                                                        <TextBlock Style="{StaticResource AlertGroup}" Tag="Internet" Margin="0,12,0,3" />
+                                                        <Grid Style="{StaticResource AlertRow}">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                            <CheckBox x:Name="AlertDataCheck" Click="AlertSetting_Changed" Content="Used this month over" />
+                                                            <TextBox Grid.Column="1" x:Name="AlertDataBox" TextChanged="AlertSetting_Changed" AutomationProperties.Name="Monthly internet use limit, GB" />
+                                                            <TextBlock Grid.Column="2" Style="{StaticResource AlertUnit}" Text="GB, received and sent" ToolTip="Performance shows each adapter's day and month" />
+                                                        </Grid>
                                                         <TextBlock Style="{StaticResource AlertGroup}" Tag="Disks" Margin="0,12,0,3" />
                                                         <Grid Style="{StaticResource AlertRow}">
                                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

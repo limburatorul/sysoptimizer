@@ -49,6 +49,7 @@ public partial class MainWindow
         InitAutomation();
         InitFans();
         InitStress();
+        InitMiniPanel();
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
 
@@ -67,7 +68,7 @@ public partial class MainWindow
             e.Cancel = true; // keep recording; the tray icon brings it back
             Hide();
         };
-        Closed += (_, _) => _tray?.Dispose();
+        Closed += (_, _) => { _tray?.Dispose(); SaveTraffic(); };
     }
 
     private int _insightsTicket;
@@ -141,6 +142,26 @@ public partial class MainWindow
     /// <summary>Runs on every 1-second resource tick: records the history and feeds the live tabs.</summary>
     private HashSet<string>? _runningApps;
 
+    private readonly TrafficLog _traffic = TrafficLog.Load();
+    private long _trafficAt;
+
+    /// <summary>Each adapter's rate times the time since the last reading, added to today's; written once a minute and on closing.</summary>
+    private void CountTraffic(ResourceSnapshot snap)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double seconds = _trafficAt == 0 ? 0 : Math.Min(10, (now - _trafficAt) / (double)System.Diagnostics.Stopwatch.Frequency);
+        _trafficAt = now;
+        foreach (var n in snap.Nets)
+            _traffic.Add(DateTime.Now, n.Name, n.DownMbps * seconds / 8000, n.UpMbps * seconds / 8000);
+        if (_tick % 60 == 0) SaveTraffic();
+    }
+
+    private void SaveTraffic()
+    {
+        try { _traffic.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // the next minute tries again
+    }
+
     private void OnResourceTick(ResourceSnapshot snap)
     {
         _tick++;
@@ -169,6 +190,8 @@ public partial class MainWindow
             _historyWriteFailed = true;
         }
 
+        ShowMiniPanel(snap);
+        CountTraffic(snap);
         CheckAlerts(snap, processes);
         if (processes != null) ApplyAppRules(processes);
         if (_tick % 5 == 0 && PriorityRules.Count > 0) ApplyPriorityRules();
@@ -225,6 +248,22 @@ public partial class MainWindow
 
     // --- Processes ---
 
+    private (int Port, long At, HashSet<int> Pids)? _portSearch;
+
+    /// <summary>
+    /// ":3000" or "port:443" in the search field: the processes with a connection or a listener on that port,
+    /// local or remote (as NeoHtop does). Read again once a second while the search stays; null for any other search.
+    /// </summary>
+    private HashSet<int>? PortPids(string filter)
+    {
+        string digits = filter.StartsWith(':') ? filter[1..] : filter.StartsWith("port:", StringComparison.OrdinalIgnoreCase) ? filter[5..] : "";
+        if (_source != null || !int.TryParse(digits.Trim(), out int port) || port is < 1 or > 65535) return null;
+        if (_portSearch is { } last && last.Port == port && Environment.TickCount64 - last.At < 1000) return last.Pids;
+        var pids = Connections.Read().Where(c => c.LocalPort == port || c.RemotePort == port).Select(c => c.Pid).ToHashSet();
+        _portSearch = (port, Environment.TickCount64, pids);
+        return pids;
+    }
+
     private void UpdateProcessRows()
     {
         string filter = ProcessFilterBox.Text.Trim();
@@ -238,8 +277,10 @@ public partial class MainWindow
             "pid" => p => -p.Pid, "name" => _ => 0, _ => p => Math.Round(p.Cpu * 2),
         };
         if (HideSystemBox.IsChecked == true) shown = shown.Where(p => !IsWindowsOwn(p)).ToList();
+        var portPids = PortPids(filter);
         var sorted = shown
-            .Where(p => filter.Length == 0 || p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+            .Where(p => portPids != null ? portPids.Contains(p.Pid) || (p.Children?.Any(c => portPids.Contains(c.Pid)) ?? false)
+                        : filter.Length == 0 || p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
                         || (p.Description?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
             .OrderByDescending(key).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var totals = (Cpu: shown.Sum(p => p.Cpu), Ram: shown.Sum(p => p.RamMB), Read: shown.Sum(p => p.ReadMBs), Write: shown.Sum(p => p.WriteMBs),
@@ -876,10 +917,12 @@ public partial class MainWindow
         using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
         var plans = new System.Windows.Forms.ToolStripMenuItem("Power plan");
         var fans = new System.Windows.Forms.ToolStripMenuItem("Fan profile");
-        var menu = TrayMenu.Create(() => { FillPowerPlans(plans); FillFanProfiles(fans); });
+        var mini = new System.Windows.Forms.ToolStripMenuItem("Mini panel", null, (_, _) => SetMiniPanel(_mini == null));
+        var menu = TrayMenu.Create(() => { FillPowerPlans(plans); FillFanProfiles(fans); mini.Checked = _mini != null; });
         menu.Items.Add("Open Sysoptimizer", null, (_, _) => ShowFromTray());
         menu.Items.Add("Processes", null, (_, _) => { ShowFromTray(); Tabs.SelectedItem = Tabs.Items.OfType<System.Windows.Controls.TabItem>().First(t => (string)t.Header == "Processes"); });
         menu.Items.Add("What's new", null, (_, _) => WhatsNewWindow.Open());
+        menu.Items.Add(mini);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(plans);
         menu.Items.Add(fans);

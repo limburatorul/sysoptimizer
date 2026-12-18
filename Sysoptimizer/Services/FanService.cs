@@ -56,6 +56,13 @@ public sealed class FanAssignment
     public double MinPercent { get; set; }
     /// <summary>Below this the fan stops altogether (0 = never stops), as zero-RPM modes do.</summary>
     public double StopBelowPercent { get; set; }
+    /// <summary>Starting from a stop it gets at least this for 2 s, so it spins up (0 = no kick).</summary>
+    public double StartPercent { get; set; }
+    /// <summary>The most its speed may change in a second (0 = at once), so it ramps instead of jumping.</summary>
+    public double StepPercent { get; set; }
+    /// <summary>Speeds between these two are skipped, to the nearer edge: where it rattles or hums (both 0 = none).</summary>
+    public double AvoidFrom { get; set; }
+    public double AvoidTo { get; set; }
     public string? Name { get; set; }
     /// <summary>Left off the page (an empty header, a pump that reads no speed); what it does doesn't change.</summary>
     public bool Hidden { get; set; }
@@ -80,6 +87,8 @@ public sealed class FanSettings
     public List<FanProfile> Profiles { get; set; } = new() { new() };
     /// <summary>While one of these apps runs, its fan profile and power plan are on; the ones from before come back when it closes.</summary>
     public List<AppRule> AppRules { get; set; } = new();
+    /// <summary>Each fan's measured speed at 0, 10 … 100%: [percent, RPM] pairs, by the control's identifier. The hardware's, not a profile's.</summary>
+    public Dictionary<string, List<double[]>> Calibrations { get; set; } = new();
 
     [JsonIgnore] public FanProfile Profile => Profiles.FirstOrDefault(p => p.Name == Active) ?? Profiles[0];
 
@@ -160,6 +169,18 @@ public static class FanMath
     /// <summary>A fan's speed from its curve's: stopped below the stop line, never slower than its minimum while it runs.</summary>
     public static double Shape(double percent, double minPercent, double stopBelowPercent) =>
         Math.Clamp(stopBelowPercent > 0 && percent < stopBelowPercent ? 0 : Math.Max(percent, minPercent), 0, 100);
+
+    /// <summary>A speed inside the band to skip goes to its nearer edge (the lower one on a tie).</summary>
+    public static double Avoid(double percent, double from, double to) =>
+        to > from && percent > from && percent < to ? (percent - from <= to - percent ? from : to) : percent;
+
+    /// <summary>At most step percent a second toward the target, from where it was (unknown, or 0 step: straight there).</summary>
+    public static double Step(double? from, double target, double stepPerSecond, double seconds) =>
+        from is not { } f || stepPerSecond <= 0 ? target : f + Math.Clamp(target - f, -stepPerSecond * seconds, stepPerSecond * seconds);
+
+    /// <summary>The lowest speed at which a calibrated fan turned (over 100 RPM), or null when it never did.</summary>
+    public static double? SpinsFrom(IEnumerable<double[]> calibration) =>
+        calibration.Where(p => p[1] > 100).Select(p => (double?)p[0]).Min();
 }
 
 // --- What is read, for the page ---
@@ -185,7 +206,15 @@ public sealed class FanService : IDisposable
     private readonly Thread _thread;
     private readonly HashSet<ISensor> _driven = new(); // the controls set by software, to hand back
     private readonly Dictionary<Guid, double> _held = new(), _output = new();
-    private readonly Dictionary<string, double> _lastSet = new();
+    private readonly Dictionary<string, double> _lastSet = new(), _stepped = new();
+    private readonly Dictionary<string, DateTime> _kickUntil = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> _override = new();
+
+    /// <summary>Holds one fan at a speed, past its profile and every limit, while it's calibrated; null lets it go.</summary>
+    public void Override(string id, double? percent)
+    {
+        if (percent is { } p) _override[id] = p; else _override.TryRemove(id, out _);
+    }
     private volatile FanSettings _settings;
     private volatile bool _stop;
     private volatile FanSnapshot? _latest;
@@ -291,7 +320,8 @@ public sealed class FanService : IDisposable
         {
             string id = control.Identifier.ToString();
             var assignment = settings.Enabled && profile.Controls.TryGetValue(id, out var a) ? a : null;
-            double? wanted = assignment?.Mode switch
+            bool held = _override.TryGetValue(id, out double heldAt);
+            double? wanted = held ? heldAt : assignment?.Mode switch
             {
                 "fixed" => assignment.Percent,
                 "curve" when assignment.Curve is { } cid && done.TryGetValue(cid, out var v) => v,
@@ -300,11 +330,12 @@ public sealed class FanService : IDisposable
             };
             if (wanted is { } w)
             {
-                double set = FanMath.Shape(w, assignment!.MinPercent, assignment.StopBelowPercent);
+                double set = held ? w : Shaped(id, w, assignment!, now, elapsed);
                 // Every change, and every 10 s anyway: some boards drift back to their own setting.
                 if (ByAdlx(control))
                 {
                     _amd!.Set(set); // the driver keeps it: no need to write it again
+                    _lastSet[id] = set;
                     _driven.Add(control);
                 }
                 else if (!_lastSet.TryGetValue(id, out var last) || Math.Abs(last - set) >= 0.5 || now.Second % 10 == 0)
@@ -323,6 +354,21 @@ public sealed class FanService : IDisposable
                 fan?.Value is { } rpm ? rpm : double.NaN, control.Value is { } pct ? pct : double.NaN));
         }
         _latest = new FanSnapshot(states, temperatures, done, null);
+    }
+
+    /// <summary>The curve's speed made the fan's: ramped, kept between its limits, off the band it hums in, kicked when it starts.</summary>
+    private double Shaped(string id, double wanted, FanAssignment a, DateTime now, double elapsed)
+    {
+        double ramped = _stepped[id] = FanMath.Step(_stepped.TryGetValue(id, out var was) ? was : null, wanted, a.StepPercent, elapsed);
+        double set = FanMath.Avoid(FanMath.Shape(ramped, a.MinPercent, a.StopBelowPercent), a.AvoidFrom, a.AvoidTo);
+        bool wasStopped = !_lastSet.TryGetValue(id, out var last) || last <= 0;
+        if (a.StartPercent > 0 && set > 0 && set < a.StartPercent && wasStopped && !_kickUntil.ContainsKey(id)) _kickUntil[id] = now.AddSeconds(2);
+        if (_kickUntil.TryGetValue(id, out var until))
+        {
+            if (now < until && set > 0) return Math.Max(set, a.StartPercent);
+            if (set <= 0 || now >= until) _kickUntil.Remove(id);
+        }
+        return set;
     }
 
     /// <summary>Every control Sysoptimizer set goes back to the board's and the card's own control.</summary>

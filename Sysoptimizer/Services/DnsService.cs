@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 
 namespace Sysoptimizer.Services;
 
@@ -21,6 +22,21 @@ public static class DnsService
         if (ok && secondary != null)
             ok = RunNetsh($"interface ip add dns name=\"{adapterName}\" {secondary} index=2");
         return ok;
+    }
+
+    public static string HostsFile => Path.Combine(Environment.SystemDirectory, @"drivers\etc\hosts");
+
+    /// <summary>
+    /// Writes the HOSTS file and flushes Windows' DNS cache so it counts at once. The first save keeps the file as it was
+    /// in hosts.sysoptimizer.bak beside it. Defender may refuse a HOSTS file that redirects Microsoft's own sites.
+    /// </summary>
+    public static void SaveHosts(string text)
+    {
+        string backup = HostsFile + ".sysoptimizer.bak";
+        if (!File.Exists(backup)) File.Copy(HostsFile, backup);
+        File.WriteAllText(HostsFile, text);
+        using var flush = Process.Start(new ProcessStartInfo("ipconfig.exe", "/flushdns") { UseShellExecute = false, CreateNoWindow = true });
+        flush?.WaitForExit(5000);
     }
 
     private static bool RunNetsh(string arguments)
