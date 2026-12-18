@@ -86,6 +86,8 @@ public class ResourceSnapshot
     public double CpuKernelPercent { get; set; } // the part spent in Windows itself (drivers, the kernel)
     public double CpuFrequencyGHz { get; set; }
     public double CpuBaseGHz { get; set; }
+    /// <summary>The most the CPU may run, in % of its base speed: under 100 when heat, power, the board or the power plan hold it back.</summary>
+    public double CpuPerfLimit { get; set; } = 100;
     public string? CpuName { get; set; }
     public string? GpuName { get; set; }
     public int ProcessCount { get; set; }

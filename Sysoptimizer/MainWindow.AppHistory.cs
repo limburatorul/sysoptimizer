@@ -233,8 +233,8 @@ public partial class MainWindow
     private void AppExport_Click(object sender, RoutedEventArgs e)
     {
         if (_appSelected == null || _appTotals.Find(t => string.Equals(t.Name, _appSelected, StringComparison.OrdinalIgnoreCase)) is not { } total) return;
-        if (MessageBox.Show(this, $"This saves {total.Name}'s CPU, memory, GPU and process count from {_appsFrom:d MMM HH:mm} to {_appsTo:d MMM HH:mm} (gaps marked as not recorded), its sessions, the PC's overall use, and this PC's Windows version, CPU, RAM and graphics card — no other app, no user name and no file paths.",
-                "Export app history", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+        if (!Ask($"This saves {total.Name}'s CPU, memory, GPU and process count from {_appsFrom:d MMM HH:mm} to {_appsTo:d MMM HH:mm} (gaps marked as not recorded), its sessions, the PC's overall use, and this PC's Windows version, CPU, RAM and graphics card — no other app, no user name and no file paths.",
+                "Export…", title: "Export app history")) return;
         var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = $"{SafeFileName(total.Name)} {_appsFrom:yyyy-MM-dd HHmm} to {_appsTo:yyyy-MM-dd HHmm}.csv" };
         if (dialog.ShowDialog(this) != true) return;
         string json = System.IO.Path.ChangeExtension(dialog.FileName, ".json");
@@ -250,8 +250,8 @@ public partial class MainWindow
     private void AppExportAll_Click(object sender, RoutedEventArgs e)
     {
         if (_appTotals.Count == 0) { Log("Nothing recorded in this range to export."); return; }
-        if (MessageBox.Show(this, $"This saves every app's CPU, memory, GPU and process count from {_appsFrom:d MMM HH:mm} to {_appsTo:d MMM HH:mm} ({_appTotals.Count} apps, one CSV each, gaps marked as not recorded), their sessions, the PC's overall use, and this PC's Windows version, CPU, RAM and graphics card — no user name and no file paths.",
-                "Export all apps", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+        if (!Ask($"This saves every app's CPU, memory, GPU and process count from {_appsFrom:d MMM HH:mm} to {_appsTo:d MMM HH:mm} ({_appTotals.Count} apps, one CSV each, gaps marked as not recorded), their sessions, the PC's overall use, and this PC's Windows version, CPU, RAM and graphics card — no user name and no file paths.",
+                "Export…", title: "Export all apps")) return;
         var dialog = new SaveFileDialog { Filter = "Zip|*.zip", FileName = $"Sysoptimizer apps {_appsFrom:yyyy-MM-dd HHmm} to {_appsTo:yyyy-MM-dd HHmm}.zip" };
         if (dialog.ShowDialog(this) != true) return;
         try

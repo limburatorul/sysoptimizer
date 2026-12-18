@@ -48,6 +48,7 @@ public partial class MainWindow
         InitRemote();
         InitAutomation();
         InitFans();
+        InitStress();
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Closed += (_, _) => Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
 
@@ -169,6 +170,7 @@ public partial class MainWindow
         }
 
         CheckAlerts(snap, processes);
+        if (processes != null) ApplyAppRules(processes);
         if (_tick % 5 == 0 && PriorityRules.Count > 0) ApplyPriorityRules();
         if (processesShown && processes != null && _source == null) UpdateProcessRows();
         if (PrivacyList.IsVisible && _tick % 5 == 0) RefreshPrivacy();
@@ -793,8 +795,7 @@ public partial class MainWindow
         catch (IOException ex) { Log($"{what}: couldn't tell who has it open — {ex.Message}."); return; }
         if (holders.Count == 0) { Log($"{what}: no process has it open."); return; }
         string list = string.Join("\n", holders.Select(h => $"  {h.Name} (PID {h.Pid})"));
-        if (MessageBox.Show(this, $"{what} is open in:\n\n{list}\n\nEnd them? Anything unsaved in them is lost.", "Sysoptimizer",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!Ask($"{what} is open in:\n\n{list}\n\nEnd them? Anything unsaved in them is lost.", "End them"))
         { Log($"{what} is open in {string.Join(", ", holders.Select(h => h.Name))}."); return; }
         foreach (var h in holders)
             try { using var p = Process.GetProcessById(h.Pid); if (!CriticalProcesses.Contains(p.ProcessName)) { p.Kill(); Log($"{h.Name} ({h.Pid}) ended."); } else Log($"{h.Name}: not ended — Windows needs it running."); }
@@ -877,10 +878,12 @@ public partial class MainWindow
         var fans = new System.Windows.Forms.ToolStripMenuItem("Fan profile");
         var menu = TrayMenu.Create(() => { FillPowerPlans(plans); FillFanProfiles(fans); });
         menu.Items.Add("Open Sysoptimizer", null, (_, _) => ShowFromTray());
+        menu.Items.Add("Processes", null, (_, _) => { ShowFromTray(); Tabs.SelectedItem = Tabs.Items.OfType<System.Windows.Controls.TabItem>().First(t => (string)t.Header == "Processes"); });
         menu.Items.Add("What's new", null, (_, _) => WhatsNewWindow.Open());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(plans);
         menu.Items.Add(fans);
+        menu.Items.Add("Free standby memory", null, (_, _) => _ = FreeStandby());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit (stops recording)", null, (_, _) => ExitApp());
         _appIcon = new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize);
@@ -898,12 +901,18 @@ public partial class MainWindow
     private static void FillPowerPlans(System.Windows.Forms.ToolStripMenuItem parent)
     {
         parent.DropDownItems.Clear();
-        Guid active = Guid.Empty;
-        if (PowerGetActiveScheme(IntPtr.Zero, out var pointer) == 0)
+        var active = ActivePowerPlan();
+        foreach (var (guid, text) in PowerPlans())
         {
-            active = Marshal.PtrToStructure<Guid>(pointer);
-            LocalFree(pointer);
+            var item = new System.Windows.Forms.ToolStripMenuItem(text) { Checked = guid == active };
+            item.Click += (_, _) => SetPowerPlan(guid, text);
+            parent.DropDownItems.Add(item);
         }
+    }
+
+    private static List<(Guid Guid, string Name)> PowerPlans()
+    {
+        var plans = new List<(Guid, string)>();
         var name = new byte[1024];
         for (uint i = 0; ; i++)
         {
@@ -911,18 +920,38 @@ public partial class MainWindow
             uint size = 16;
             if (PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 16 /* ACCESS_SCHEME */, i, ref guid, ref size) != 0) break;
             uint length = (uint)name.Length;
-            string text = PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, name, ref length) == 0
+            plans.Add((guid, PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, name, ref length) == 0
                 ? System.Text.Encoding.Unicode.GetString(name, 0, (int)length).TrimEnd('\0')
-                : guid.ToString();
-            var plan = guid;
-            var item = new System.Windows.Forms.ToolStripMenuItem(text) { Checked = plan == active };
-            item.Click += (_, _) =>
-            {
-                uint error = PowerSetActiveScheme(IntPtr.Zero, ref plan);
-                if (error != 0) AppLog.Write($"Couldn't switch to the power plan {text}: error {error}");
-            };
-            parent.DropDownItems.Add(item);
+                : guid.ToString()));
         }
+        return plans;
+    }
+
+    private static Guid ActivePowerPlan()
+    {
+        if (PowerGetActiveScheme(IntPtr.Zero, out var pointer) != 0) return Guid.Empty;
+        var active = Marshal.PtrToStructure<Guid>(pointer);
+        LocalFree(pointer);
+        return active;
+    }
+
+    private static bool SetPowerPlan(Guid plan, string name)
+    {
+        uint error = PowerSetActiveScheme(IntPtr.Zero, ref plan);
+        if (error != 0) AppLog.Write($"Couldn't switch to the power plan {name}: error {error}");
+        return error == 0;
+    }
+
+    private static Guid _processorSubgroup = new("54533251-82be-4824-96c1-47b60b740d00"), _processorMaxState = new("bc5038f7-23e0-4960-96da-33abaf5935ec");
+
+    /// <summary>The active plan's "Maximum processor state", in %: a plan may hold the CPU back on purpose.</summary>
+    private static uint PlanMaxProcessorState(bool onBattery)
+    {
+        var plan = ActivePowerPlan();
+        uint value = 100;
+        uint error = onBattery ? PowerReadDCValueIndex(IntPtr.Zero, ref plan, ref _processorSubgroup, ref _processorMaxState, out value)
+                               : PowerReadACValueIndex(IntPtr.Zero, ref plan, ref _processorSubgroup, ref _processorMaxState, out value);
+        return error == 0 ? value : 100;
     }
 
     private void FillFanProfiles(System.Windows.Forms.ToolStripMenuItem parent)
@@ -947,6 +976,10 @@ public partial class MainWindow
     private static extern uint PowerEnumerate(IntPtr rootPowerKey, IntPtr schemeGuid, IntPtr subGroup, uint accessFlags, uint index, ref Guid buffer, ref uint bufferSize);
     [DllImport("powrprof.dll")]
     private static extern uint PowerReadFriendlyName(IntPtr rootPowerKey, ref Guid scheme, IntPtr subGroup, IntPtr setting, byte[] buffer, ref uint bufferSize);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadACValueIndex(IntPtr rootPowerKey, ref Guid scheme, ref Guid subGroup, ref Guid setting, out uint value);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadDCValueIndex(IntPtr rootPowerKey, ref Guid scheme, ref Guid subGroup, ref Guid setting, out uint value);
     [DllImport("kernel32.dll")]
     private static extern IntPtr LocalFree(IntPtr memory);
 
@@ -965,6 +998,19 @@ public partial class MainWindow
         string text = string.Join("\n", lines.Concat(_trayBatteries));
         if (text.Length > 127) text = text[..127];
         if (_tray.Text != text) _tray.Text = text;
+    }
+
+    /// <summary>Empties Windows' standby list (the file cache): the memory it held is free at once, and files are read from disk again.</summary>
+    private async Task FreeStandby()
+    {
+        double before = _localSnap?.MemStandbyGB ?? double.NaN;
+        string? error = await Task.Run(MemoryService.PurgeStandby);
+        if (error != null) { Log($"Couldn't free the standby memory — {error}"); Notice.Post("Standby memory not freed", error, warning: true, "Open Sysoptimizer", ShowFromTray); return; }
+        await Task.Delay(1500); // a fresh reading
+        double after = _localSnap?.MemStandbyGB ?? double.NaN;
+        string text = double.IsNaN(before) || double.IsNaN(after) ? "The standby list is empty." : $"{Math.Max(0, before - after):0.0} GB of standby memory freed.";
+        Log(text);
+        Notice.Post("Memory freed", text, warning: false, "Open Sysoptimizer", ShowFromTray);
     }
 
     public void ShowFromTray()

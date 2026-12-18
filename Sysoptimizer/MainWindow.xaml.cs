@@ -520,8 +520,8 @@ public partial class MainWindow : Window
         var rows = _serviceRows.Where(r => r.IsChecked).ToList();
         if (rows.Count == 0) { Log("Tick the services first."); return; }
         if (_source != null) { Log("Deleting a service works on this PC only."); return; }
-        if (MessageBox.Show(this, $"Delete {string.Join(", ", rows.Select(r => r.Name))} from Windows?\n\nThis can't be undone: the program that installed it has to install it again. "
-                + "Deleting one Windows needs can stop parts of it from working.", "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        if (!Ask($"Delete {string.Join(", ", rows.Select(r => r.Name))} from Windows?\n\nThis can't be undone: the program that installed it has to install it again. "
+                + "Deleting one Windows needs can stop parts of it from working.", "Delete")) return;
         foreach (var row in rows)
         {
             var refused = await Task.Run(() => ServiceManager.Delete(row.Key));
@@ -671,8 +671,7 @@ public partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: StartupRow row }) return;
         if (_source != null) { Log("Deleting a startup entry works on this PC only; turn it off instead."); return; }
-        if (MessageBox.Show(this, $"Take {row.Name} out of Windows' startup for good?\n\nTurning it off does the same and can be undone; this can't. The program itself stays installed.",
-                "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        if (!Ask($"Take {row.Name} out of Windows' startup for good?\n\nTurning it off does the same and can be undone; this can't. The program itself stays installed.", "Remove")) return;
         try
         {
             StartupService.Delete(row.Item);
@@ -990,7 +989,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true; // Shift+Delete skips the question
             bool sure = System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Shift
-                || MessageBox.Show(this, $"End {row.Name}? Anything unsaved in it is lost.", "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) == MessageBoxResult.OK;
+                || Ask($"End {row.Name}? Anything unsaved in it is lost.", "End");
             if (sure) _ = EndProcess(row);
         }
     }

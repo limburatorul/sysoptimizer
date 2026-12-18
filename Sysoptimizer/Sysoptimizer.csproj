@@ -11,7 +11,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Sysoptimizer</AssemblyName>
-    <Version>2.0.1</Version>
+    <Version>2.1.0</Version>
     <Product>Sysoptimizer</Product>
     <AssemblyTitle>Sysoptimizer</AssemblyTitle>
     <Description>A Windows 10/11 tune-up tool that shows what it is about to change, and can change it back</Description>
@@ -30,6 +30,8 @@
   <ItemGroup>
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
   </ItemGroup>
 
   <!-- UseWindowsForms is only here for FolderBrowserDialog (fully-qualified at every call site); its

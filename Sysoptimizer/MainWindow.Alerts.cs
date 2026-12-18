@@ -57,6 +57,8 @@ public partial class MainWindow
             "start" => ("Sysoptimizer started", long.TryParse(e.Detail, out long boot)
                 ? $"PC booted {DateTimeOffset.FromUnixTimeSeconds(boot).LocalDateTime:ddd d MMM HH:mm}" : "Recording"),
             "alert" => (e.Detail, "Alert"),
+            "session" => (e.Detail, "Game session"),
+            "stress" => (e.Detail, "Stress test"),
             _ when ChangeKinds.TryGetValue(e.Kind, out var change) => (e.Detail, change.Label),
             _ => (e.Detail, e.Kind),
         };
@@ -89,7 +91,11 @@ public partial class MainWindow
     /// <summary>An event was clicked: History, the hour around it, with the moment pinned.</summary>
     private void EventRow_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: OptionItem { Tag: DateTime utc } }) return;
+        if (sender is FrameworkElement { DataContext: OptionItem { Tag: DateTime utc } }) ShowHistoryAt(utc);
+    }
+
+    private void ShowHistoryAt(DateTime utc)
+    {
         _pinnedUtc = utc;
         _frozeForPin = false;
         _animateChart = true;
@@ -122,7 +128,7 @@ public partial class MainWindow
     };
 
     private int _alertCpuTemp, _alertGpuTemp, _alertMem, _alertAppCpu, _alertAppMinutes, _alertAppMem, _alertDisk, _alertBattery, _alertDeviceBattery;
-    private bool _alertCpuTempOn, _alertGpuTempOn, _alertMemOn, _alertAppCpuOn, _alertUnsignedOn, _alertAppMemOn, _alertDiskOn, _alertBatteryOn, _alertDeviceBatteryOn, _alertCoolingOn, _alertDriveOn;
+    private bool _alertCpuTempOn, _alertGpuTempOn, _alertMemOn, _alertAppCpuOn, _alertUnsignedOn, _alertAppMemOn, _alertDiskOn, _alertBatteryOn, _alertDeviceBatteryOn, _alertCoolingOn, _alertDriveOn, _alertThrottleOn;
     private bool _alertSettingsLoading;
 
     private void LoadAlertSettings()
@@ -138,6 +144,7 @@ public partial class MainWindow
             AlertUnsignedCheck.IsChecked = key?.GetValue(CheckName(AlertUnsignedCheck)) is int u ? u == 1 : true;
             AlertCoolingCheck.IsChecked = key?.GetValue(CheckName(AlertCoolingCheck)) is int c ? c == 1 : true;
             AlertDriveCheck.IsChecked = key?.GetValue(CheckName(AlertDriveCheck)) is int dr ? dr == 1 : true;
+            AlertThrottleCheck.IsChecked = key?.GetValue(CheckName(AlertThrottleCheck)) is int th ? th == 1 : true;
         }
         _alertSettingsLoading = false;
         ApplyAlertSettings(save: false);
@@ -170,6 +177,8 @@ public partial class MainWindow
         _alertCoolingOn = AlertCoolingCheck.IsChecked == true;
         key?.SetValue(CheckName(AlertDriveCheck), AlertDriveCheck.IsChecked == true ? 1 : 0, RegistryValueKind.DWord);
         _alertDriveOn = AlertDriveCheck.IsChecked == true;
+        key?.SetValue(CheckName(AlertThrottleCheck), AlertThrottleCheck.IsChecked == true ? 1 : 0, RegistryValueKind.DWord);
+        _alertThrottleOn = AlertThrottleCheck.IsChecked == true;
 
         (_alertCpuTemp, _alertGpuTemp, _alertMem, _alertAppCpu, _alertAppMinutes) =
             (values["CpuTemp"], values["GpuTemp"], values["Memory"], values["AppCpu"], values["AppMinutes"]);
@@ -195,7 +204,7 @@ public partial class MainWindow
     /// <summary>Since when each limit has been crossed, for one PC (this one, or each watched one).</summary>
     private sealed class AlertState
     {
-        public DateTime? CpuHotSince, GpuHotSince, MemHighSince, OfflineSince;
+        public DateTime? CpuHotSince, GpuHotSince, MemHighSince, OfflineSince, ThrottledSince;
         public bool OfflineAlerted;
     }
 
@@ -209,6 +218,12 @@ public partial class MainWindow
     private void CheckAlerts(ResourceSnapshot snap, List<ProcessUsage>? processes)
     {
         CheckLimits(_localAlerts, snap, pc: null);
+        bool throttled = CpuThrottled(snap);
+        Sustain(ref _localAlerts.ThrottledSince, _alertThrottleOn && throttled, ThrottleSeconds, "cpu-throttle",
+            () => $"The CPU was held to {snap.CpuPerfLimit:0}% of its base speed for over {ThrottleSeconds} s — by heat, power or the motherboard, not the power plan"
+                  + (double.IsNaN(snap.CpuTempC) ? "" : $" (CPU at {snap.CpuTempC:0}°C)"));
+        TrackGame(snap, processes, throttled);
+        StressTick(snap, throttled);
         ShowTrayBatteries(snap.Peripherals);
 
         if (processes == null) return;
@@ -234,13 +249,12 @@ public partial class MainWindow
     /// <summary>The temperature and memory rules, for this PC (pc = null) or a watched one (its name leads the text).</summary>
     private void CheckLimits(AlertState state, ResourceSnapshot snap, string? pc)
     {
-        var now = DateTime.UtcNow;
         string who = pc == null ? "" : $"{pc}: ", key = pc == null ? "" : $"{pc}:";
-        Sustained(ref state.CpuHotSince, _alertCpuTempOn && snap.CpuTempC >= _alertCpuTemp, SustainSeconds, key + "cpu-temp",
+        Sustain(ref state.CpuHotSince, _alertCpuTempOn && snap.CpuTempC >= _alertCpuTemp, SustainSeconds, key + "cpu-temp",
             () => $"{who}CPU at {snap.CpuTempC:0}°C for over {SustainSeconds} s (limit {_alertCpuTemp}°C)");
-        Sustained(ref state.GpuHotSince, _alertGpuTempOn && snap.GpuTempC >= _alertGpuTemp, SustainSeconds, key + "gpu-temp",
+        Sustain(ref state.GpuHotSince, _alertGpuTempOn && snap.GpuTempC >= _alertGpuTemp, SustainSeconds, key + "gpu-temp",
             () => $"{who}GPU at {snap.GpuTempC:0}°C for over {SustainSeconds} s (limit {_alertGpuTemp}°C)");
-        Sustained(ref state.MemHighSince, _alertMemOn && snap.MemPercent >= _alertMem, MemSustainSeconds, key + "memory",
+        Sustain(ref state.MemHighSince, _alertMemOn && snap.MemPercent >= _alertMem, MemSustainSeconds, key + "memory",
             () => $"{who}Memory at {snap.MemPercent:0}% for over a minute (limit {_alertMem}%)");
         if (_alertBatteryOn && snap.Battery is { PluggedIn: false } battery && battery.Percent <= _alertBattery)
             Alert(key + "battery", $"{who}Battery at {battery.Percent:0}% and not plugged in (limit {_alertBattery}%)");
@@ -253,13 +267,34 @@ public partial class MainWindow
         if (_alertDiskOn)
             foreach (var drive in snap.Drives.Where(d => d.TotalGB > 0 && d.FreeGB / d.TotalGB * 100 <= _alertDisk))
                 Alert(key + "disk:" + drive.Name, $"{who}{drive.Name} is almost full — {drive.FreeGB:0.#} GB free of {drive.TotalGB:0} GB (limit {_alertDisk}% free)");
+    }
 
-        void Sustained(ref DateTime? since, bool over, int seconds, string alertKey, Func<string> text)
+    /// <summary>Alerts once a limit has stayed crossed for the whole span.</summary>
+    private void Sustain(ref DateTime? since, bool over, int seconds, string alertKey, Func<string> text)
+    {
+        if (!over) { since = null; return; }
+        since ??= DateTime.UtcNow;
+        if ((DateTime.UtcNow - since.Value).TotalSeconds >= seconds) Alert(alertKey, text());
+    }
+
+    // --- Throttling: the CPU held under its base speed by heat, power or the board ---
+
+    private const int ThrottleSeconds = 10;
+    private uint _planMaxState = 100;
+    private DateTime _planMaxReadAt;
+
+    /// <summary>
+    /// Windows' "% Performance Limit": the most the CPU may run, against its base speed. A power plan may set it lower
+    /// on purpose (Maximum processor state), so only a limit under the plan's own counts.
+    /// </summary>
+    private bool CpuThrottled(ResourceSnapshot snap)
+    {
+        if (DateTime.UtcNow - _planMaxReadAt > TimeSpan.FromSeconds(30))
         {
-            if (!over) { since = null; return; }
-            since ??= now;
-            if ((now - since.Value).TotalSeconds >= seconds) Alert(alertKey, text());
+            _planMaxState = PlanMaxProcessorState(onBattery: snap.Battery is { PluggedIn: false });
+            _planMaxReadAt = DateTime.UtcNow;
         }
+        return snap.CpuPerfLimit < Math.Min(100, _planMaxState) - 2;
     }
 
     // --- watched PCs ---
@@ -368,5 +403,65 @@ public partial class MainWindow
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { } // the log line above still has it
         Notice.Post("Sysoptimizer alert", text.Length > 250 ? text[..250] : text, warning: true, "Open Sysoptimizer", ShowFromTray);
         if (EventsList.IsVisible) _ = LoadEvents();
+    }
+
+    // --- Game sessions: a game that drew frames in front, summed up once it closes ---
+
+    private const int SessionMinMinutes = 10;
+
+    private sealed class GameSession
+    {
+        public required string App;
+        public DateTime Start = DateTime.UtcNow;
+        public int Seconds, FpsSeconds, ThrottledSeconds;
+        public double FpsSum, CpuSum, GpuSum, CpuTempMax = double.NaN, GpuTempMax = double.NaN, FanMax = double.NaN;
+    }
+
+    private GameSession? _game;
+
+    /// <summary>Each second: a game in front starts a session (or carries one on); the session ends when its process is gone.</summary>
+    private void TrackGame(ResourceSnapshot snap, List<ProcessUsage>? processes, bool throttled)
+    {
+        bool playing = !double.IsNaN(snap.Fps) && snap.FpsApp != null;
+        if (playing && _game != null && !string.Equals(_game.App, snap.FpsApp, StringComparison.OrdinalIgnoreCase)) EndGame();
+        if (playing && _game == null) _game = new GameSession { App = snap.FpsApp! };
+        if (_game is not { } g) return;
+        if (processes != null && !processes.Any(p => string.Equals(p.Name, g.App, StringComparison.OrdinalIgnoreCase))) { EndGame(); return; }
+
+        g.Seconds++;
+        if (playing) { g.FpsSeconds++; g.FpsSum += snap.Fps; }
+        if (throttled) g.ThrottledSeconds++;
+        g.CpuSum += snap.CpuPercent;
+        g.GpuSum += snap.GpuAvailable ? snap.GpuPercent : 0;
+        static double Max(double held, double now) => double.IsNaN(now) ? held : double.IsNaN(held) ? now : Math.Max(held, now);
+        g.CpuTempMax = Max(g.CpuTempMax, snap.CpuTempC);
+        g.GpuTempMax = Max(g.GpuTempMax, snap.GpuTempC);
+        if (snap.Fans.Count > 0) g.FanMax = Max(g.FanMax, snap.Fans.Max(f => f.Rpm));
+    }
+
+    private void EndGame()
+    {
+        var g = _game!;
+        _game = null;
+        if (g.Seconds < SessionMinMinutes * 60) return;
+        string text = SessionSummary(g);
+        Log($"Game session: {text}");
+        try { HistoryStore.WriteEvent("session", text); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { } // the log line above still has it
+        var end = DateTime.UtcNow;
+        Notice.Post($"{g.App}: how it went", text.Length > 250 ? text[..250] : text, warning: false, "See it in History", () => { ShowFromTray(); ShowHistoryAt(end); });
+        if (EventsList.IsVisible) _ = LoadEvents();
+    }
+
+    private static string SessionSummary(GameSession g)
+    {
+        var span = TimeSpan.FromSeconds(g.Seconds);
+        var parts = new List<string> { $"{g.App}, {(span.TotalHours >= 1 ? $"{(int)span.TotalHours} h {span.Minutes} min" : $"{span.Minutes} min")}" };
+        if (g.FpsSeconds > 0) parts.Add($"{g.FpsSum / g.FpsSeconds:0} FPS on average");
+        parts.Add($"CPU {g.CpuSum / g.Seconds:0}%" + (double.IsNaN(g.CpuTempMax) ? "" : $", up to {g.CpuTempMax:0}°C"));
+        parts.Add($"GPU {g.GpuSum / g.Seconds:0}%" + (double.IsNaN(g.GpuTempMax) ? "" : $", up to {g.GpuTempMax:0}°C"));
+        if (!double.IsNaN(g.FanMax)) parts.Add($"fans up to {g.FanMax:0} RPM");
+        parts.Add(g.ThrottledSeconds == 0 ? "the CPU never slowed itself" : $"the CPU slowed itself for {g.ThrottledSeconds} s");
+        return string.Join(" · ", parts);
     }
 }

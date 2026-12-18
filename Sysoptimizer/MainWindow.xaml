@@ -1060,10 +1060,10 @@
                                         <TextBlock x:Name="FanStatusText" Style="{StaticResource FanNote}" Margin="26,4,0,0" TextWrapping="Wrap"
                                                    Text="Off: the motherboard and the graphics card run their fans themselves." />
                                         <WrapPanel Margin="0,12,0,0">
-                                            <CheckBox x:Name="TrayTempBox" Content="A temperature in the tray" VerticalAlignment="Center" Click="TrayTemp_Click"
-                                                      ToolTip="Its number takes the place of Sysoptimizer's icon by the clock, with the same menu" />
+                                            <CheckBox x:Name="TrayTempBox" Content="A number in the tray" VerticalAlignment="Center" Click="TrayTemp_Click"
+                                                      ToolTip="A temperature or a usage: its number takes the place of Sysoptimizer's icon by the clock, with the same menu" />
                                             <ComboBox x:Name="TraySensorCombo" Width="260" Margin="12,0,0,0" DisplayMemberPath="Label" SelectedValuePath="Id"
-                                                      SelectionChanged="TraySensor_Changed" AutomationProperties.Name="Temperature in the tray" />
+                                                      SelectionChanged="TraySensor_Changed" AutomationProperties.Name="Number in the tray" />
                                             <StackPanel x:Name="TrayColors" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center" />
                                         </WrapPanel>
                                     </StackPanel>
@@ -1248,12 +1248,98 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Style="{StaticResource FanNote}" Margin="2,4,0,0" TextWrapping="Wrap"
-                                       Text="When Sysoptimizer closes, or its fan control is turned off, every fan goes back to the motherboard's and the graphics card's own control. A curve whose sensor is gone runs its fans at 100%." />
+
+                            <TextBlock Style="{StaticResource CaseLabel}" Tag="While an app runs" Margin="2,8,12,8" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" />
+                            <Border Style="{StaticResource FanCard}" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource FanNote}" TextWrapping="Wrap"
+                                               Text="A game or an app switches the fan profile and the power plan while it runs; the ones from before come back when it closes. With several running, the first in the list wins." />
+                                    <ItemsControl x:Name="AppRulesList" Margin="0,8,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type models:OptionItem}">
+                                                <DockPanel Margin="0,3">
+                                                    <Button DockPanel.Dock="Right" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="7,4" Tag="{Binding Tag}"
+                                                            Click="AppRuleRemove_Click" ToolTip="Remove this rule" AutomationProperties.Name="Remove this rule" />
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                                    <TextBlock Text="{Binding Description}" Style="{StaticResource FanNote}" TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <ComboBox x:Name="AppRuleAppCombo" Width="200" IsEditable="True" DropDownOpened="AppRuleApp_DropDownOpened"
+                                                  AutomationProperties.Name="App" ToolTip="An app running now, or type its exe's name" />
+                                        <TextBlock Text="Fan profile" Style="{StaticResource FanNote}" Margin="12,0,6,0" />
+                                        <ComboBox x:Name="AppRuleFanCombo" Width="150" AutomationProperties.Name="Fan profile while it runs" />
+                                        <TextBlock Text="Power plan" Style="{StaticResource FanNote}" Margin="12,0,6,0" />
+                                        <ComboBox x:Name="AppRulePlanCombo" Width="180" DisplayMemberPath="Label" AutomationProperties.Name="Power plan while it runs" />
+                                        <Button Content="Add" Margin="12,0,0,0" Click="AppRuleAdd_Click" />
+                                    </WrapPanel>
+                                    <TextBlock x:Name="AppRuleStatus" Style="{StaticResource FanNote}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <DockPanel Margin="2,4,12,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                                    <Button Content="Export…" Click="FanExport_Click" ToolTip="Every profile, curve, fan name and app rule, in one file — to keep, or for another PC" />
+                                    <Button Content="Import…" Margin="6,0,0,0" Click="FanImport_Click" ToolTip="Puts back the profiles, curves, fan names and app rules from an exported file" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource FanNote}" TextWrapping="Wrap" VerticalAlignment="Top"
+                                           Text="When Sysoptimizer closes, or its fan control is turned off, every fan goes back to the motherboard's and the graphics card's own control. A curve whose sensor is gone runs its fans at 100%." />
+                            </DockPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
 
+                <TabItem Header="Stress test" Tag="&#xE945;">
+                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                        <StackPanel Margin="16">
+                            <StackPanel.Resources>
+                                <Style x:Key="StressCard" TargetType="Border">
+                                    <Setter Property="Padding" Value="16,12" />
+                                    <Setter Property="Margin" Value="0,0,0,12" />
+                                    <Setter Property="CornerRadius" Value="{DynamicResource CardRadius}" />
+                                    <Setter Property="Background" Value="{DynamicResource CardBackground}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+                                    <Setter Property="BorderThickness" Value="1" />
+                                </Style>
+                                <Style x:Key="StressNote" TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+                                    <Setter Property="FontSize" Value="11" />
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </StackPanel.Resources>
+
+                            <Border Style="{StaticResource StressCard}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                                        <Button x:Name="StressButton" Content="Start" MinWidth="110" Style="{StaticResource PrimaryButton}" Click="Stress_Click" />
+                                        <TextBlock x:Name="StressElapsed" Margin="0,6,0,0" HorizontalAlignment="Center" FontSize="20" Typography.NumeralAlignment="Tabular" Text="0:00:00" />
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="What to load" FontWeight="SemiBold" />
+                                        <WrapPanel Margin="0,8,0,0">
+                                            <CheckBox x:Name="StressCpuBox" Content="CPU" IsChecked="True" Margin="0,0,18,4" ToolTip="Integer work on every logical processor" />
+                                            <CheckBox x:Name="StressFpuBox" Content="FPU" IsChecked="True" Margin="0,0,18,4" ToolTip="Floating-point multiply-adds (AVX2 and FMA where the processor has them): the most heat a CPU makes" />
+                                            <CheckBox x:Name="StressCacheBox" Content="Cache" Margin="0,0,18,4" ToolTip="Reads and writes that stay in each core's L2 cache" />
+                                            <CheckBox x:Name="StressGpuBox" Content="GPU" Margin="0,0,18,4" ToolTip="A Direct3D 11 compute shader keeping the graphics card busy" />
+                                        </WrapPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="Stop if a temperature reaches" VerticalAlignment="Center" />
+                                            <TextBox x:Name="StressLimitBox" Text="95" Width="52" Padding="4,1" Margin="8,0,6,0" TextAlignment="Center" AutomationProperties.Name="Stop at this temperature, °C" />
+                                            <TextBlock Text="°C" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="StressStatus" Style="{StaticResource StressNote}" Margin="0,8,0,0"
+                                                   Text="Each CPU test checks its own sums: a wrong one means the processor isn't stable, and the test stops there. Closing the window to the tray stops the test too." />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <UniformGrid x:Name="StressStats" Columns="4" Margin="0,0,0,12" />
+                            <StackPanel x:Name="StressCharts" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
                 <TabItem Header="Tools" Tag="&#xE90F;">
                     <DockPanel>
                         <Border x:Name="HealthCardBorder" Padding="20" Margin="16,14,16,0" DockPanel.Dock="Top" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
@@ -1679,6 +1765,9 @@
                                                         <CheckBox x:Name="AlertCoolingCheck" Margin="0,5" Click="AlertSetting_Changed" Content="Cooling got worse"
                                                                   AutomationProperties.HelpText="Once a day: if the CPU or GPU runs 7 °C or more hotter than a month ago at the same light load — dust, or a slowing fan." />
                                                         <TextBlock Style="{StaticResource AlertNote}" Text="{Binding (AutomationProperties.HelpText), ElementName=AlertCoolingCheck}" />
+                                                        <CheckBox x:Name="AlertThrottleCheck" Margin="0,5" Click="AlertSetting_Changed" Content="The CPU slows itself down"
+                                                                  AutomationProperties.HelpText="When heat, power or the motherboard hold the CPU under its base speed for 10 s — not the power plan you picked. The moment is kept in Events." />
+                                                        <TextBlock Style="{StaticResource AlertNote}" Text="{Binding (AutomationProperties.HelpText), ElementName=AlertThrottleCheck}" />
                                                         <TextBlock Style="{StaticResource AlertGroup}" Tag="Disks" Margin="0,12,0,3" />
                                                         <Grid Style="{StaticResource AlertRow}">
                                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="AlertLeft" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

@@ -78,6 +78,8 @@ public sealed class FanSettings
     public string? TraySensor { get; set; }
     public string? TrayColor { get; set; }
     public List<FanProfile> Profiles { get; set; } = new() { new() };
+    /// <summary>While one of these apps runs, its fan profile and power plan are on; the ones from before come back when it closes.</summary>
+    public List<AppRule> AppRules { get; set; } = new();
 
     [JsonIgnore] public FanProfile Profile => Profiles.FirstOrDefault(p => p.Name == Active) ?? Profiles[0];
 
@@ -98,6 +100,15 @@ public sealed class FanSettings
     public void Save() => System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Json));
 
     public FanSettings Clone() => JsonSerializer.Deserialize<FanSettings>(JsonSerializer.Serialize(this, Json), Json)!;
+}
+
+/// <summary>An app (its exe's name, without ".exe") and what it switches to; null leaves that as it is.</summary>
+public sealed class AppRule
+{
+    public string App { get; set; } = "";
+    public string? FanProfile { get; set; }
+    public Guid? PowerPlan { get; set; }
+    public string? PowerPlanName { get; set; } // to show it, and to say which one is missing on another PC
 }
 
 // --- The arithmetic, kept apart so the self-tests can check it ---

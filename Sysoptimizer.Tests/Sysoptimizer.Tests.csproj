@@ -21,6 +21,9 @@
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.2.8" />
     <!-- The app's own: FanService drives the fans through it -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <!-- The app's own: the stress test's graphics card part -->
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +45,7 @@
     <Compile Include="..\Sysoptimizer\Services\Connections.cs" Link="Connections.cs" />
     <Compile Include="..\Sysoptimizer\Services\StartupService.cs" Link="StartupService.cs" />
     <Compile Include="..\Sysoptimizer\Services\FanService.cs" Link="FanService.cs" />
+    <Compile Include="..\Sysoptimizer\Services\StressTest.cs" Link="StressTest.cs" />
     <EmbeddedResource Include="..\Sysoptimizer\whatsnew.txt" LogicalName="Sysoptimizer.whatsnew.txt" />
     <EmbeddedResource Include="..\Sysoptimizer\WhatsNew\*.jpg" LogicalName="Sysoptimizer.WhatsNew.%(Filename).jpg" />
   </ItemGroup>

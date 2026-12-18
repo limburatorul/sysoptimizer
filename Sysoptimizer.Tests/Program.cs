@@ -651,6 +651,14 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
     Check(parsed && heads.All(h => pictures.Contains($"Sysoptimizer.WhatsNew.{h[0].Trim()}.jpg") || pictures.Contains($"Sysoptimizer.WhatsNew.m{h[1].Trim()[5..7]}.jpg")), "what's new: every release has a picture");
 }
 
+// Stress test: each chunk gives the same answer every time, or a stable CPU would be reported as failing.
+{
+    var buffer = new long[32 * 1024];
+    Check(StressTest.IntChunk(1) == StressTest.IntChunk(1) && StressTest.IntChunk(1) != StressTest.IntChunk(2), "stress: the integer chunk repeats its answer");
+    Check(StressTest.FpuChunk() == StressTest.FpuChunk() && double.IsFinite(StressTest.FpuChunk()), "stress: the FPU chunk repeats its answer");
+    Check(StressTest.CacheChunk(buffer, 1) == StressTest.CacheChunk(new long[32 * 1024], 1), "stress: the cache chunk repeats its answer");
+}
+
 // Fan curves: the arithmetic that sets how fast the fans spin.
 {
     var pts = new List<FanPoint> { new(70, 80), new(30, 20), new(50, 40) }; // out of order on purpose
@@ -664,6 +672,9 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
     Check(FanMath.Target(40, 70, 65, 2, 5, 20, 90) == 45 && FanMath.Target(40, 62, 65, 2, 5, 20, 90) == 35 && FanMath.Target(40, 64, 65, 2, 5, 20, 90) == 40 && FanMath.Target(88, 90, 65, 2, 5, 20, 90) == 90, "fans: a target steps toward holding its temperature, within its limits");
     var saved = new FanSettings { Enabled = true, Profiles = { new() { Name = "Quiet", Curves = { new() { Name = "CPU", Sensor = "/amdcpu/0/temperature/2" } } } }, Active = "Quiet" }.Clone();
     Check(saved.Profile.Name == "Quiet" && saved.Profile.Curves[0].Points.Count == 4 && saved.Enabled, "fans: settings survive a save and load");
+    var plan = Guid.NewGuid();
+    var ruled = new FanSettings { AppRules = { new() { App = "game", FanProfile = "Quiet", PowerPlan = plan, PowerPlanName = "High" } } }.Clone();
+    Check(ruled.AppRules is [{ App: "game", FanProfile: "Quiet", PowerPlanName: "High" } r] && r.PowerPlan == plan, "fans: app rules survive a save and load");
 }
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) failed.");

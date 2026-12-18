@@ -44,7 +44,7 @@ public sealed class ResourceMonitor : IDisposable
     private readonly Pdh.Query _query = new();
     // Wildcard counters: PDH expands them on every collect, so cores past 64, drives plugged in later and the
     // GPU engines that come and go with each app are all read without re-enumerating or leaking counters.
-    private readonly int _cpuCounter, _cpuKernelCounter, _cpuFreqCounter, _cpuThreads;
+    private readonly int _cpuCounter, _cpuKernelCounter, _cpuFreqCounter, _cpuLimitCounter, _cpuThreads;
     private readonly int _diskActive, _diskRead, _diskWrite, _diskLatency;
     private readonly int _gpuEngines, _gpuMemory, _gpuShared;
     private readonly int _memModified, _memStandbyCore, _memStandbyNormal, _memStandbyReserve, _memFree;
@@ -92,6 +92,7 @@ public sealed class ResourceMonitor : IDisposable
         _cpuCounter = _query.AddCounter(@"\Processor(_Total)\% Processor Time");
         _cpuKernelCounter = _query.AddCounter(@"\Processor(_Total)\% Privileged Time");
         _cpuFreqCounter = _query.AddCounter(@"\Processor Information(_Total)\% Processor Performance");
+        _cpuLimitCounter = _query.AddCounter(@"\Processor Information(_Total)\% Performance Limit");
         _cpuThreads = _query.AddCounter(@"\Processor(*)\% Processor Time");
         _cpuBaseMHz = ReadBaseClockMHz();
         _diskActive = _query.AddCounter(@"\PhysicalDisk(*)\% Disk Time");
@@ -162,6 +163,7 @@ public sealed class ResourceMonitor : IDisposable
             CpuThreads = PerCore(_query.ReadArray(_cpuThreads)),
             CpuFrequencyGHz = _cpuBaseMHz * perfPercent / 100.0 / 1000.0,
             CpuBaseGHz = _cpuBaseMHz / 1000.0,
+            CpuPerfLimit = _cpuLimitCounter >= 0 ? _query.Read(_cpuLimitCounter) : 100,
             CpuName = _cpuName,
             UptimeSeconds = Environment.TickCount64 / 1000.0,
         };

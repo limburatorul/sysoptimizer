@@ -485,7 +485,7 @@ public partial class MainWindow
         }
         void Command(MenuItem group, string header, string action, string? confirm = null) => Item(group, header, async () =>
         {
-            if (confirm != null && MessageBox.Show(this, confirm, "Sysoptimizer", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+            if (confirm != null && !Ask(confirm, header.TrimEnd('…'))) return;
             await Task.WhenAll(targets.Select(target => RunOn(target, header.TrimEnd('…'), t => t.Run(action))));
         });
 
@@ -523,8 +523,26 @@ public partial class MainWindow
             Background = System.Windows.Media.Brushes.Transparent, Content = card,
         };
         window.SetResourceReference(Window.ForegroundProperty, "TextPrimary");
+        window.SetResourceReference(Window.FontFamilyProperty, "UiFont");
+        window.FontSize = 13;
         window.SourceInitialized += (_, _) => WindowGlass.EnableMica(window);
         return window;
+    }
+
+    /// <summary>A question or a notice in the app's theme, in place of Windows' gray message box: true for the first button.</summary>
+    private bool Ask(string text, string yes = "OK", string? no = "Cancel", string title = "Sysoptimizer", UIElement? extra = null)
+    {
+        var accept = new Button { Content = yes, IsDefault = true, MinWidth = 80, Style = (Style)FindResource("PrimaryButton") };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0), Children = { accept } };
+        if (no != null) buttons.Children.Add(new Button { Content = no, IsCancel = true, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) });
+        else accept.IsCancel = true;
+        var panel = new StackPanel { Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap } } };
+        if (extra != null) panel.Children.Add(extra);
+        panel.Children.Add(buttons);
+        var window = ThemedWindow(title, panel, 420);
+        (window.ResizeMode, window.ShowInTaskbar) = (ResizeMode.NoResize, false);
+        accept.Click += (_, _) => window.DialogResult = true;
+        return window.ShowDialog() == true;
     }
 
     // --- transfers: every file on its way, with what it's doing, how far, how fast and how long is left ---

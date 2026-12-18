@@ -4,6 +4,25 @@
 # WhatsNew\<x.y>.jpg (1920 x 340, made from the studio's banner template, the month it came out); the others
 # show their month's picture, WhatsNew\m<MM>.jpg, which must exist for every month listed.
 
+## 2.1 | 2026-12-18 | A stress test, and rules per app
+**Stress test**, a page of its own
+- Load the **CPU**, the **FPU**, the **cache** and the **graphics card**, any of them together, as AIDA64 does, and watch temperatures, power, clock speed, load and fans as it runs.
+- Every calculation is checked against its known answer: a wrong one, the first sign of an unstable overclock, stops the test and says where it happened.
+- It stops by itself at the temperature you set (95 °C to start with), and when you hide the window. When it ends, a summary: how long it ran, the highest temperatures, and whether the CPU slowed itself down. History keeps it.
+**Fan Controls**
+- **While an app runs**: pick an app, and while it's open Sysoptimizer switches to the fan profile and the power plan you chose; when it closes, they go back.
+- **A new profile** can start from another's curves and fan settings, or from nothing.
+- **Export… and Import…** save every profile, curve, fan name and app rule to a file, and bring them back on another PC.
+- **A number in the tray**: a temperature, as before, or the CPU's, the graphics card's or the memory's use.
+**Games**
+- When you've played for ten minutes or more, a **session report**: how long, the average FPS, CPU and graphics card use and temperatures, the fans, and whether the CPU slowed itself. History keeps it, and the notice opens it there.
+**Alerts**
+- **The CPU slows itself down**: when the processor runs below the speed your power plan allows for 10 seconds, too hot or short of power, Sysoptimizer says so.
+**The tray menu**
+- **Processes** opens Sysoptimizer on its Processes page, and **Free standby memory** empties Windows' standby list (as administrator).
+**And**
+- Questions and notices, like "Delete this profile?", are drawn in Sysoptimizer's own look, light or dark, instead of Windows' grey box.
+
 ## 2.0 | 2026-12-16 | A Mac-style look, and fan control
 Sysoptimizer has a new look, after Apple's design: one calm appearance instead of sixteen themes, in light or dark.
 **The window**
