@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         ThemeManager.ThemeChanged += OnThemeChanged;
         foreach (var choice in AppearancePanel.Children.OfType<System.Windows.Controls.RadioButton>())
             choice.IsChecked = (string)choice.Tag == ThemeManager.Appearance;
+        ShowClassicParts();
         ReplaceTaskManagerBox.IsChecked = ReplacesTaskManager();
 
         PreviewTextInput += TypeToSearch;
@@ -942,6 +943,62 @@ public partial class MainWindow : Window
         HealthScoreText.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, key);
         HealthCardBorder.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, key);
         HealthIssuesList.ItemsSource = report.Issues;
+        _health = report;
+        ShowStatusBand();
+    }
+
+    // --- The Classic look: a banner on top and, over every page, a status band from the health score ---
+
+    private HealthReport? _health;
+
+    private void ShowClassicParts()
+    {
+        bool classic = ThemeManager.IsClassic;
+        ClassicBanner.Visibility = classic ? Visibility.Visible : Visibility.Collapsed;
+        FontSize = classic ? 12 : 13;
+        BottomBar.BorderThickness = new Thickness(0, classic ? 0 : 1, 0, 0);
+        BottomBarPanel.Margin = classic ? new Thickness(10, 0, 10, 6) : new Thickness(16, 6, 16, 6);
+        BottomBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, classic ? "WindowClient" : "Surface");
+        ShowStatusBand();
+    }
+
+    private void ShowStatusBand()
+    {
+        Tabs.ApplyTemplate();
+        // only Classic's template has the band; it fills once the first health check is in
+        if (_health is not { } report || Tabs.Template.FindName("OcStatus", Tabs) is not System.Windows.Controls.TextBlock statusText) return;
+        T Part<T>(string name) => (T)Tabs.Template.FindName(name, Tabs);
+        int n = report.Issues.Count;
+        var (status, bar, light, mid, dark) = report.Score >= 75
+            ? ("Good", "#FFD6FECA", "#FF8FD887", "#FF2E9A28", "#FF13660F")
+            : report.Score >= 35
+                ? ("Fair", "#FFFFF5C2", "#FFFFE58A", "#FFE8B000", "#FF8F6600")
+                : ("At risk", "#FFFFD7D2", "#FFF29A8C", "#FFD0301C", "#FF85130A");
+        // the actions themselves, so the count above them has something to point at
+        string message = n == 0 ? "Sysoptimizer is up-to-date and your status is good" : string.Join("  ·  ", report.Issues);
+        Color C(string c) => (Color)ColorConverter.ConvertFromString(c);
+
+        Part<System.Windows.Controls.TextBlock>("OcActions").Text = n == 0 ? "No actions to take :" : $"{n} {(n == 1 ? "action" : "actions")} to take :";
+        statusText.Text = $"Status: {status}";
+        Part<System.Windows.Controls.TextBlock>("OcMessage").Text = message;
+        Part<System.Windows.Controls.Border>("OcBar").Background = new SolidColorBrush(C(bar));
+        var shield = Part<System.Windows.Shapes.Path>("OcShield");
+        shield.Fill = new LinearGradientBrush(new GradientStopCollection { new(C(light), 0), new(C(mid), 0.5), new(C(dark), 1) }, 45);
+        shield.Stroke = new SolidColorBrush(C(dark));
+        // a check when all is well, an exclamation mark when something needs doing
+        Part<System.Windows.Shapes.Path>("OcMark").Data = Geometry.Parse(status == "Good" ? "M0,4 L3,7 L9,0" : "M0,0 V6 M0,8 V10");
+    }
+
+    private void BannerHelp_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = (UIElement)sender, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var whatsNew = new System.Windows.Controls.MenuItem { Header = "What's new" };
+        whatsNew.Click += (_, _) => WhatsNewWindow.Open();
+        var about = new System.Windows.Controls.MenuItem { Header = "About Sysoptimizer" };
+        about.Click += (_, _) => Tabs.SelectedItem = AboutTab;
+        menu.Items.Add(whatsNew);
+        menu.Items.Add(about);
+        menu.IsOpen = true;
     }
 
     private async void OptimizeNow_Click(object sender, RoutedEventArgs e)
@@ -1185,7 +1242,8 @@ public partial class MainWindow : Window
         var box = new System.Windows.Controls.TextBox { Margin = new Thickness(0, 8, 0, 0), MinWidth = 380 };
         var admin = new System.Windows.Controls.CheckBox { Content = "Run it as administrator", Margin = new Thickness(0, 10, 0, 0) };
         var browse = new System.Windows.Controls.Button { Content = "Browse…", Margin = new Thickness(0, 0, 8, 0) };
-        var ok = new System.Windows.Controls.Button { Content = "Run", IsDefault = true, Style = (Style)FindResource("PrimaryButton"), MinWidth = 80 };
+        var ok = new System.Windows.Controls.Button { Content = "Run", IsDefault = true, MinWidth = 80 };
+        ok.SetResourceReference(StyleProperty, "PrimaryButton");
         var cancel = new System.Windows.Controls.Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
         var buttons = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0), Children = { browse, ok, cancel } };
         var dialog = new Window
@@ -1263,7 +1321,7 @@ public partial class MainWindow : Window
         shift.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(y, 0, time) { EasingFunction = ease });
     }
 
-    /// <summary>Settings → Appearance: Automatic, Light or Dark.</summary>
+    /// <summary>Settings → Appearance: Automatic, Light, Dark or Classic.</summary>
     private void Appearance_Checked(object sender, RoutedEventArgs e)
     {
         if (IsLoaded && sender is System.Windows.Controls.RadioButton { Tag: string appearance } && appearance != ThemeManager.Appearance) ThemeManager.Apply(appearance);
@@ -1272,6 +1330,8 @@ public partial class MainWindow : Window
     private void OnThemeChanged()
     {
         WindowGlass.ApplyChrome(this);
+        // the new TabControl template comes in with the resources: fill the band once it has
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ShowClassicParts);
         if (_updateDialog != null) WindowGlass.ApplyChrome(_updateDialog); // modeless: it can be open across a switch
         foreach (Window owned in OwnedWindows) WindowGlass.ApplyChrome(owned); // Transfers, Files on…, a PC's log
         // The corner radius is a resource reference; wait for it to settle before re-cutting the clips.

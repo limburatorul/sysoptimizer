@@ -1,0 +1,1017 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Sysoptimizer">
+    <!-- The Classic look: glossy blue, like PC software from 2008. Merged over Controls.xaml when picked; same keys win. -->
+
+
+    <!-- Control templates in Apple's manner: quiet surfaces, neutral selection, the accent only where it acts
+         (primary buttons, checks, focus, menus). Colours, radii and the font come from Themes/Light.xaml or
+         Dark.xaml through DynamicResource, so a switch of appearance repaints without a restart. -->
+
+    <!-- Keyboard focus cue: an accent ring, as macOS draws it (the default black dotted line vanishes in dark mode) -->
+    <Style x:Key="ThemedFocus">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <!-- Vista: a dotted rectangle just inside the control -->
+                    <Rectangle Margin="3" Stroke="#FF000000" StrokeThickness="1" StrokeDashArray="1 2" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The same cue for a segment of a segmented control -->
+    <Style x:Key="PillFocus">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="3" Stroke="#FF000000" StrokeThickness="1" StrokeDashArray="1 2" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A segment of a segmented control (durations, sub-pages): plain text, the chosen one on a neutral fill -->
+    <Style x:Key="PillToggle" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource PillForeground}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
+        <!-- Natural height even in a row of taller buttons, so a pill stays a pill -->
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="10,3" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- A Vista tab: grey gloss, the chosen one white and standing a little taller -->
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" BorderBrush="#FF898C95" BorderThickness="1" CornerRadius="3,3,0,0" Padding="{TemplateBinding Padding}" Margin="0,2,0,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFF3F3F3" Offset="0" />
+                                <GradientStop Color="#FFEBEBEB" Offset="0.5" />
+                                <GradientStop Color="#FFDDDDDD" Offset="0.5" />
+                                <GradientStop Color="#FFCDCDCD" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFEAF6FD" Offset="0" />
+                                        <GradientStop Color="#FFD9F0FC" Offset="0.5" />
+                                        <GradientStop Color="#FFBEE6FD" Offset="0.5" />
+                                        <GradientStop Color="#FFA7D9F5" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF3C7FB1" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FFFFFFFF" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF898C95" />
+                            <Setter TargetName="Bd" Property="Margin" Value="0,0,0,0" />
+                            <Setter TargetName="Bd" Property="Padding" Value="10,4,10,4" />
+                            <Setter Property="Foreground" Value="{DynamicResource PillForegroundSelected}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ScrollBar: wide grab track, narrow visible thumb -->
+    <Style x:Key="GlassScrollThumb" TargetType="Thumb">
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- Vista: a glossy grey thumb with a grip, blue under the pointer -->
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="Bd" CornerRadius="2" BorderBrush="#FF9C9DA4" BorderThickness="1" Margin="0,0,0,0" SnapsToDevicePixels="True">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FFF3F3F3" Offset="0" />
+                                <GradientStop Color="#FFE8E8E9" Offset="0.5" />
+                                <GradientStop Color="#FFD6D6D8" Offset="0.5" />
+                                <GradientStop Color="#FFBCBDC0" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Path x:Name="Grip" Data="M0,0 H6 M0,2 H6 M0,4 H6 M0,6 H6" Stroke="#FF6F7176" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF3C7FB1" />
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#FFE3F4FC" Offset="0" />
+                                        <GradientStop Color="#FFD6EEFB" Offset="0.5" />
+                                        <GradientStop Color="#FFA9DBF6" Offset="0.5" />
+                                        <GradientStop Color="#FF8ECBEC" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="Grip" Property="Stroke" Value="#FF1D4A6B" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2C628B" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="GlassScrollThumbH" TargetType="Thumb">
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- the same thumb lying down, for a sideways bar -->
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="Bd" CornerRadius="2" BorderBrush="#FF9C9DA4" BorderThickness="1" Margin="0,0,0,0" SnapsToDevicePixels="True">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFF3F3F3" Offset="0" />
+                                <GradientStop Color="#FFE8E8E9" Offset="0.5" />
+                                <GradientStop Color="#FFD6D6D8" Offset="0.5" />
+                                <GradientStop Color="#FFBCBDC0" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Path x:Name="Grip" Data="M0,0 V6 M2,0 V6 M4,0 V6 M6,0 V6" Stroke="#FF6F7176" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF3C7FB1" />
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFE3F4FC" Offset="0" />
+                                        <GradientStop Color="#FFD6EEFB" Offset="0.5" />
+                                        <GradientStop Color="#FFA9DBF6" Offset="0.5" />
+                                        <GradientStop Color="#FF8ECBEC" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="Grip" Property="Stroke" Value="#FF1D4A6B" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2C628B" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The arrow at each end of a Vista scrollbar -->
+    <Style x:Key="ScrollArrow" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="2">
+                        <Path Data="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Fill="#FF4D4D4D" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF3C7FB1" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarHover}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+        <Setter Property="Width" Value="17" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid>
+                        <Grid.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FFE2E2E4" Offset="0" />
+                                <GradientStop Color="#FFF4F4F5" Offset="0.3" />
+                                <GradientStop Color="#FFF4F4F5" Offset="0.7" />
+                                <GradientStop Color="#FFE2E2E4" Offset="1" />
+                            </LinearGradientBrush>
+                        </Grid.Background>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="17" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="17" />
+                        </Grid.RowDefinitions>
+                        <RepeatButton Style="{StaticResource ScrollArrow}" Command="ScrollBar.LineUpCommand" Content="M0,4 L3.5,0 L7,4 Z" />
+                        <Track x:Name="PART_Track" Grid.Row="1" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource GlassScrollThumb}" />
+                            </Track.Thumb>
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" />
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                        <RepeatButton Grid.Row="2" Style="{StaticResource ScrollArrow}" Command="ScrollBar.LineDownCommand" Content="M0,0 L7,0 L3.5,4 Z" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="NaN" />
+                <Setter Property="Height" Value="17" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Grid>
+                                <Grid.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFE2E2E4" Offset="0" />
+                                        <GradientStop Color="#FFF4F4F5" Offset="0.3" />
+                                        <GradientStop Color="#FFF4F4F5" Offset="0.7" />
+                                        <GradientStop Color="#FFE2E2E4" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Grid.Background>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="17" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="17" />
+                                </Grid.ColumnDefinitions>
+                                <RepeatButton Style="{StaticResource ScrollArrow}" Command="ScrollBar.LineLeftCommand" Content="M4,0 L0,3.5 L4,7 Z" />
+                                <Track x:Name="PART_Track" Grid.Column="1">
+                                    <Track.Thumb>
+                                        <Thumb Style="{StaticResource GlassScrollThumbH}" />
+                                    </Track.Thumb>
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" />
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" />
+                                    </Track.IncreaseRepeatButton>
+                                </Track>
+                                <RepeatButton Grid.Column="2" Style="{StaticResource ScrollArrow}" Command="ScrollBar.LineRightCommand" Content="M0,0 L4,3.5 L0,7 Z" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="ScrollViewer" x:Key="GlassScrollViewer">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollViewer">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ScrollContentPresenter Grid.Column="0" CanContentScroll="{TemplateBinding CanContentScroll}" />
+                        <!-- Vista's bar is 17 px and opaque: keep it off the numbers at the end of each row -->
+                        <ScrollBar x:Name="Bar" Grid.Column="1" Margin="10,0,0,0" Value="{TemplateBinding VerticalOffset}"
+                                   Maximum="{TemplateBinding ScrollableHeight}"
+                                   ViewportSize="{TemplateBinding ViewportHeight}"
+                                   Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+                    </Grid>
+                    <!-- nothing to scroll (an empty list): no bar, as Vista showed none -->
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ScrollableHeight" Value="0">
+                            <Setter TargetName="Bar" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Button -->
+    <Style TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
+        <Setter Property="Foreground" Value="{DynamicResource ButtonForeground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorder}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ControlBorderThickness}" />
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- Vista's push button: a two-tone gloss inside a white inner edge; blue under the pointer, deeper blue pressed -->
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3">
+                        <Border x:Name="Inner" BorderBrush="#C8FFFFFF" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="2">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF3C7FB1" />
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFEAF6FD" Offset="0" />
+                                        <GradientStop Color="#FFD9F0FC" Offset="0.5" />
+                                        <GradientStop Color="#FFBEE6FD" Offset="0.5" />
+                                        <GradientStop Color="#FFA7D9F5" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2C628B" />
+                            <Setter TargetName="Inner" Property="BorderBrush" Value="#40000000" />
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFE5F4FC" Offset="0" />
+                                        <GradientStop Color="#FFC4E5F6" Offset="0.5" />
+                                        <GradientStop Color="#FF98D1EF" Offset="0.5" />
+                                        <GradientStop Color="#FF68B3DB" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="#FFF4F4F4" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FFADB2B5" />
+                            <Setter Property="Foreground" Value="#FF838383" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The default button: Vista draws it with a blue edge, not a coloured fill -->
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="BorderBrush" Value="#FF3C7FB1" />
+    </Style>
+
+    <!-- A hyperlink as Windows Live drew its actions: blue, underlined under the pointer -->
+    <Style x:Key="LinkButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Link}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <TextBlock x:Name="Text" Background="Transparent"><ContentPresenter RecognizesAccessKey="True" /></TextBlock>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Text" Property="TextDecorations" Value="Underline" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- CheckBox -->
+    <Style TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="Padding" Value="8,0,0,0" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- Vista's check box: a 13 px box, a grey well inside a white edge, a dark check -->
+                <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Background="Transparent">
+                        <Border x:Name="Box" Width="13" Height="13" BorderBrush="#FF8E8F8F" BorderThickness="1" Background="#FFF4F4F4"
+                                VerticalAlignment="Top" Margin="0,3,0,0" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Border x:Name="Well" Margin="2" BorderBrush="#FFAEB3B9" BorderThickness="1">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FFCBCFD5" Offset="0" />
+                                            <GradientStop Color="#FFF6F6F6" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <Path x:Name="Check" Data="M1.5,5 L4,7.5 L9.5,1 L9.5,3 L4,9.5 L1.5,7 Z" Fill="#FF21374A" Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="#FF3C7FB1" />
+                            <Setter TargetName="Box" Property="Background" Value="#FFDEF9FA" />
+                            <Setter TargetName="Well" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#FFB1DFFD" Offset="0" />
+                                        <GradientStop Color="#FFE9F7FE" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The sidebar, as in a Mac app: the TabControl's items are its rows, each an icon (TabItem.Tag, a Segoe
+         Fluent glyph) and a name; the chosen row sits on a neutral fill. A row with no icon is a section title. -->
+    <Style TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- OneCare's left pane: a bold name beside a round blue badge; the chosen one in a glossy blue box -->
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="2" Margin="0,1" SnapsToDevicePixels="True">
+                        <Border x:Name="Inner" BorderBrush="Transparent" BorderThickness="1" CornerRadius="1" Padding="6,4">
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,7,0">
+                                    <Ellipse Stroke="#FF1C4F86" StrokeThickness="1">
+                                        <Ellipse.Fill>
+                                            <RadialGradientBrush GradientOrigin="0.35,0.25" Center="0.4,0.35" RadiusX="0.75" RadiusY="0.75">
+                                                <GradientStop Color="#FF8CC4F2" Offset="0" />
+                                                <GradientStop Color="#FF2F7BCB" Offset="0.55" />
+                                                <GradientStop Color="#FF154C8C" Offset="1" />
+                                            </RadialGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <Ellipse Margin="3,1,3,9" Opacity="0.55">
+                                        <Ellipse.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <TextBlock x:Name="Icon" Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <ContentPresenter x:Name="Label" ContentSource="Header" VerticalAlignment="Center"
+                                                  TextElement.Foreground="#FF000000" TextElement.FontSize="12" TextElement.FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarHover}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF9CC8E6" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SidebarSelected}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2C628B" />
+                            <Setter TargetName="Inner" Property="BorderBrush" Value="#99FFFFFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SidebarSection" TargetType="TabItem">
+        <Setter Property="IsEnabled" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <!-- OneCare's "Quick links" heading -->
+                    <ContentPresenter ContentSource="Header" Margin="6,14,0,4" TextElement.FontSize="13"
+                                      TextElement.Foreground="#FF606060" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="TabControl">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="TabStripPlacement" Value="Left" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <!-- OneCare's body: the pale blue pane with a big faint swirl behind the left column, and the page
+                     inset in a white panel headed by the status band (filled in by MainWindow.ShowStatusBand). -->
+                <ControlTemplate TargetType="TabControl">
+                    <Grid Background="{DynamicResource Sidebar}" ClipToBounds="True">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="196" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Canvas Grid.ColumnSpan="2" IsHitTestVisible="False">
+                            <Path Canvas.Left="-150" Canvas.Top="120" Data="M 0,520 C 40,180 260,10 470,60 C 330,90 150,260 120,560 Z" Opacity="0.5">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#40FFFFFF" Offset="0" />
+                                        <GradientStop Color="#C0FFFFFF" Offset="0.6" />
+                                        <GradientStop Color="#20FFFFFF" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                            <Ellipse Canvas.Left="40" Canvas.Top="260" Width="300" Height="520" Stroke="#38FFFFFF" StrokeThickness="34" />
+                        </Canvas>
+                        <DockPanel>
+                            <!-- the "Subscription status" box at the foot of the pane -->
+                            <Border DockPanel.Dock="Bottom" Margin="6,0,6,12" Background="#FFF7FAFB" BorderBrush="#FF8FA6B3" BorderThickness="1" CornerRadius="2" Padding="6,6,6,8">
+                                <ContentPresenter Content="{TemplateBinding Tag}" />
+                            </Border>
+                            <TabPanel IsItemsHost="True" Margin="6,7,6,0" KeyboardNavigation.TabIndex="1" />
+                        </DockPanel>
+                        <Border Grid.Column="1" Margin="2,7,6,8" Background="{DynamicResource Surface}" BorderBrush="#FFBED6E0" BorderThickness="1">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top">
+                                    <!-- "No actions to take :" ... "Status: Good" and the shield -->
+                                    <Border Background="#FFEEEEEE" BorderBrush="#FFE5E5E5" BorderThickness="0,1,0,0" Height="33">
+                                        <DockPanel Margin="10,0,8,0">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock x:Name="OcStatus" Text="Status: Good" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <Grid Width="20" Height="23">
+                                                    <!-- the shield, green, yellow or red with the status -->
+                                                    <Path x:Name="OcShield" Width="20" Height="23" Stretch="Fill" Stroke="#FF0E4F0C" StrokeThickness="1"
+                                                          Data="M10,0 L19,3 C19,13 16,19 10,23 C4,19 1,13 1,3 Z">
+                                                        <Path.Fill>
+                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                                <GradientStop Color="#FF8FD887" Offset="0" />
+                                                                <GradientStop Color="#FF2E9A28" Offset="0.5" />
+                                                                <GradientStop Color="#FF13660F" Offset="1" />
+                                                            </LinearGradientBrush>
+                                                        </Path.Fill>
+                                                    </Path>
+                                                    <Path x:Name="OcMark" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1" Data="M0,4 L3,7 L9,0" Stroke="White" StrokeThickness="2" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <TextBlock x:Name="OcActions" Text="No actions to take :" FontSize="13" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </Border>
+                                    <Border x:Name="OcBar" Background="#FFD6FECA" BorderBrush="#FFDBF0DF" BorderThickness="0,1,0,0" Margin="0,3,0,0" Padding="10,2">
+                                        <TextBlock x:Name="OcMessage" Text="Sysoptimizer is up-to-date and your status is good" FontSize="11" TextWrapping="Wrap" />
+                                    </Border>
+                                </StackPanel>
+                                <!-- The name is load-bearing: UI Automation (screen readers) finds the tab's content only through this part. -->
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ComboBox: Vista's drop-down list is a push button with an arrow; its list highlights in system blue -->
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="Foreground" Value="#FF000000" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FF3399FF" />
+                            <Setter Property="Foreground" Value="#FFFFFFFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ComboBox">
+        <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
+        <Setter Property="Foreground" Value="#FF000000" />
+        <Setter Property="BorderBrush" Value="#FF707070" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press" Background="{TemplateBinding Background}"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="#FF707070" BorderThickness="1" CornerRadius="3">
+                                        <Border BorderBrush="#C8FFFFFF" BorderThickness="1" CornerRadius="2">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="17" />
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1" Data="M0,0 L7,0 L3.5,4 Z" Fill="#FF000000" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF3C7FB1" />
+                                            <Setter TargetName="Bd" Property="Background">
+                                                <Setter.Value>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#FFEAF6FD" Offset="0" />
+                                                        <GradientStop Color="#FFD9F0FC" Offset="0.5" />
+                                                        <GradientStop Color="#FFBEE6FD" Offset="0.5" />
+                                                        <GradientStop Color="#FFA7D9F5" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#FF2C628B" />
+                                            <Setter TargetName="Bd" Property="Background">
+                                                <Setter.Value>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#FFE5F4FC" Offset="0" />
+                                                        <GradientStop Color="#FFC4E5F6" Offset="0.5" />
+                                                        <GradientStop Color="#FF98D1EF" Offset="0.5" />
+                                                        <GradientStop Color="#FF68B3DB" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                          Margin="{TemplateBinding Padding}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True"
+                               Focusable="False" PopupAnimation="Slide">
+                            <Border Background="#FFFFFFFF" BorderBrush="#FF646464" BorderThickness="1" Margin="0,0,4,4"
+                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="4" ShadowDepth="2" Direction="315" Opacity="0.35" Color="Black" />
+                                </Border.Effect>
+                                <ScrollViewer Style="{StaticResource GlassScrollViewer}" MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ToolTip: Vista's, white fading to lavender-grey, a thin dark edge, grey text -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Foreground" Value="#FF575757" />
+        <Setter Property="Padding" Value="6,3" />
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="MaxWidth" Value="360" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border Margin="0,0,3,3">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="3" ShadowDepth="2" Direction="315" Opacity="0.3" Color="Black" />
+                        </Border.Effect>
+                        <Border BorderBrush="#FF767676" BorderThickness="1" CornerRadius="2" Padding="{TemplateBinding Padding}">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                    <GradientStop Color="#FFE4E5F0" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <ContentPresenter>
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ContextMenu: Vista's menu, light grey with an icon gutter, the item under the pointer in a soft blue box -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Foreground" Value="#FF000000" />
+        <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Margin="0,0,4,4">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="4" ShadowDepth="3" Direction="315" Opacity="0.35" Color="Black" />
+                        </Border.Effect>
+                        <Border Background="#FFF0F0F0" BorderBrush="#FF979797" BorderThickness="1" Padding="2" MinWidth="170">
+                            <Grid>
+                                <Border Width="28" HorizontalAlignment="Left" Background="#FFF1F1F1" BorderBrush="#FFE2E3E3" BorderThickness="0,0,1,0" />
+                                <Border Width="1" HorizontalAlignment="Left" Margin="29,0,0,0" Background="White" />
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </Grid>
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Resources>
+            <Style TargetType="MenuItem">
+                <Setter Property="Foreground" Value="#FF000000" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="MenuItem">
+                            <Grid>
+                                <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="3" Padding="0,3,10,3">
+                                    <DockPanel>
+                                        <TextBlock x:Name="Check" DockPanel.Dock="Left" Width="28" Text="✓" TextAlignment="Center" Visibility="Hidden" />
+                                        <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="►" FontSize="8" VerticalAlignment="Center" Margin="24,0,0,0" Visibility="Collapsed" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" />
+                                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    </DockPanel>
+                                </Border>
+                                <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-2" VerticalOffset="-3" AllowsTransparency="True" Focusable="False"
+                                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <Border Margin="0,0,4,4">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="4" ShadowDepth="3" Direction="315" Opacity="0.35" Color="Black" />
+                                        </Border.Effect>
+                                        <Border Background="#FFF0F0F0" BorderBrush="#FF979797" BorderThickness="1" Padding="2" MinWidth="170">
+                                            <Grid>
+                                                <Border Width="28" HorizontalAlignment="Left" Background="#FFF1F1F1" BorderBrush="#FFE2E3E3" BorderThickness="0,0,1,0" />
+                                                <Border Width="1" HorizontalAlignment="Left" Margin="29,0,0,0" Background="White" />
+                                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                            </Grid>
+                                        </Border>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Role" Value="SubmenuHeader">
+                                    <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#FFA8D8EB" />
+                                    <Setter TargetName="Bd" Property="Background">
+                                        <Setter.Value>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#FFF4FAFE" Offset="0" />
+                                                <GradientStop Color="#FFE3F1FB" Offset="0.5" />
+                                                <GradientStop Color="#FFD3E9F8" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#FF8D8D8D" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Separator">
+                            <StackPanel Margin="30,3,2,3">
+                                <Border Height="1" Background="#FFE0E0E0" />
+                                <Border Height="1" Background="White" />
+                            </StackPanel>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </Style.Resources>
+    </Style>
+
+    <!-- ProgressBar: Vista's green glossy bar in a grey well -->
+    <Style TargetType="ProgressBar">
+        <Setter Property="Height" Value="12" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Border BorderBrush="#FFB2B2B2" BorderThickness="1" CornerRadius="2">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFEEEEEE" Offset="0" />
+                                <GradientStop Color="#FFDADADA" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid x:Name="PART_Track">
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" BorderBrush="#40FFFFFF" BorderThickness="1">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFC9EBC4" Offset="0" />
+                                        <GradientStop Color="#FF4EC244" Offset="0.48" />
+                                        <GradientStop Color="#FF13A10E" Offset="0.5" />
+                                        <GradientStop Color="#FF5FD456" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- On/off: in 2008 a check box with its state beside it -->
+    <Style x:Key="Switch" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <Setter Property="Padding" Value="5,0,0,0" />
+        <Setter Property="Content" Value="Off" />
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Content" Value="On" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Every window's frame, as Vista's Aero drew it: pale blue glass, the title in black with a white glow,
+         the three caption buttons hanging from the top edge, the red close button wider. WindowGlass applies it. -->
+    <Style x:Key="CaptionButton" TargetType="Button">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Width" Value="26" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" BorderBrush="#FF3D4B5C" BorderThickness="1,0,1,1" CornerRadius="{TemplateBinding Tag}">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFE9EFF7" Offset="0" />
+                                <GradientStop Color="#FFD3DFEC" Offset="0.45" />
+                                <GradientStop Color="#FFB4C6DA" Offset="0.5" />
+                                <GradientStop Color="#FFCFDDEA" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Border BorderBrush="#90FFFFFF" BorderThickness="1,0,1,1" CornerRadius="{TemplateBinding Tag}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFE5F6FF" Offset="0" />
+                                        <GradientStop Color="#FFA9DCF8" Offset="0.45" />
+                                        <GradientStop Color="#FF5AB7EC" Offset="0.5" />
+                                        <GradientStop Color="#FF9AE3FB" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+        <Setter Property="Width" Value="43" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" BorderBrush="#FF3D4B5C" BorderThickness="1,0,1,1" CornerRadius="0,0,4,0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFE8A493" Offset="0" />
+                                <GradientStop Color="#FFD98070" Offset="0.45" />
+                                <GradientStop Color="#FFC24B3A" Offset="0.5" />
+                                <GradientStop Color="#FFCC6A50" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Border BorderBrush="#90FFFFFF" BorderThickness="1,0,1,1" CornerRadius="0,0,3,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background">
+                                <Setter.Value>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FFF9C7B6" Offset="0" />
+                                        <GradientStop Color="#FFF2907A" Offset="0.45" />
+                                        <GradientStop Color="#FFE5381D" Offset="0.5" />
+                                        <GradientStop Color="#FFF57E55" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="VistaWindow" TargetType="Window">
+        <Setter Property="WindowChrome.WindowChrome">
+            <Setter.Value>
+                <WindowChrome CaptionHeight="24" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Window">
+                    <Border x:Name="Frame" BorderBrush="#FF3A4656" BorderThickness="1">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#FFC9DAEC" Offset="0" />
+                                <GradientStop Color="#FFAFC9E2" Offset="0.04" />
+                                <GradientStop Color="#FFAAC4DE" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <!-- the glass's diagonal streaks -->
+                            <Rectangle IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.35">
+                                        <GradientStop Color="#00FFFFFF" Offset="0" />
+                                        <GradientStop Color="#00FFFFFF" Offset="0.28" />
+                                        <GradientStop Color="#38FFFFFF" Offset="0.33" />
+                                        <GradientStop Color="#00FFFFFF" Offset="0.38" />
+                                        <GradientStop Color="#00FFFFFF" Offset="0.55" />
+                                        <GradientStop Color="#28FFFFFF" Offset="0.6" />
+                                        <GradientStop Color="#00FFFFFF" Offset="0.68" />
+                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Border BorderBrush="#A0FFFFFF" BorderThickness="1">
+                                <DockPanel>
+                                    <Grid DockPanel.Dock="Top" Height="23">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="5,0,0,0">
+                                            <Image Source="{TemplateBinding Icon}" Width="16" Height="16" Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <TextBlock x:Name="Title" Text="{TemplateBinding Title}" FontFamily="Segoe UI" FontSize="12" Foreground="#FF000000" VerticalAlignment="Center">
+                                                <TextBlock.Effect>
+                                                    <DropShadowEffect Color="White" BlurRadius="10" ShadowDepth="0" Opacity="1" />
+                                                </TextBlock.Effect>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <StackPanel x:Name="Caption" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,5,0">
+                                            <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Tag="0,0,0,4" Command="{x:Static SystemCommands.MinimizeWindowCommand}" ToolTip="Minimize">
+                                                <Rectangle Width="9" Height="3" Fill="White" Stroke="#FF2F3E50" StrokeThickness="1" Margin="0,5,0,0" />
+                                            </Button>
+                                            <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Tag="0" Command="{x:Static SystemCommands.MaximizeWindowCommand}" ToolTip="Maximize">
+                                                <Grid Width="10" Height="8">
+                                                    <Rectangle Stroke="#FF2F3E50" StrokeThickness="1" />
+                                                    <Rectangle Margin="1" Stroke="White" StrokeThickness="2" />
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource CloseCaptionButton}" Command="{x:Static SystemCommands.CloseWindowCommand}" ToolTip="Close">
+                                                <Path Data="M0,0 L8,7 M8,0 L0,7" Stroke="White" StrokeThickness="2.2">
+                                                    <Path.Effect>
+                                                        <DropShadowEffect Color="#FF5B1206" BlurRadius="1.5" ShadowDepth="0" Opacity="1" />
+                                                    </Path.Effect>
+                                                </Path>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Margin="4,0,4,4" BorderBrush="#FF5B6871" BorderThickness="1" Background="{DynamicResource WindowClient}">
+                                        <AdornerDecorator>
+                                            <ContentPresenter />
+                                        </AdornerDecorator>
+                                    </Border>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="WindowState" Value="Maximized">
+                            <Setter TargetName="Frame" Property="Margin" Value="7" />
+                        </Trigger>
+                        <Trigger Property="ResizeMode" Value="NoResize">
+                            <Setter TargetName="MinButton" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="MaxButton" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsActive" Value="False">
+                            <Setter TargetName="Title" Property="Foreground" Value="#FF5A5A5A" />
+                            <Setter TargetName="Caption" Property="Opacity" Value="0.6" />
+                            <Setter TargetName="Frame" Property="Background" Value="#FFD5E2EE" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

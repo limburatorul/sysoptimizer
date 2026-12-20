@@ -92,11 +92,14 @@ public sealed class WhatsNewWindow : Window
             else if (e.Key is Key.Down or Key.Up) { Show(Math.Clamp(_shown + (e.Key == Key.Down ? 1 : -1), 0, _releases.Count - 1)); e.Handled = true; }
         };
 
-        var close = new Button { Content = "Close", Style = (Style)FindResource("PrimaryButton"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         close.Click += (_, _) => Close();
+        close.SetResourceReference(StyleProperty, "PrimaryButton"); // a reference, so a switch of look restyles it
 
-        var navScroll = new ScrollViewer { Content = _nav, Style = (Style)FindResource("GlassScrollViewer"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 200, Margin = new Thickness(0, 0, 16, 0) };
-        _notesScroll = new ScrollViewer { Content = _notes, Style = (Style)FindResource("GlassScrollViewer"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
+        var navScroll = new ScrollViewer { Content = _nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 200, Margin = new Thickness(0, 0, 16, 0) };
+        _notesScroll = new ScrollViewer { Content = _notes, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 8, 0) };
+        navScroll.SetResourceReference(StyleProperty, "GlassScrollViewer");
+        _notesScroll.SetResourceReference(StyleProperty, "GlassScrollViewer");
         var right = new DockPanel();
         DockPanel.SetDock(_banner, Dock.Top);
         right.Children.Add(_banner);

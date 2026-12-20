@@ -532,7 +532,8 @@ public partial class MainWindow
     /// <summary>A question or a notice in the app's theme, in place of Windows' gray message box: true for the first button.</summary>
     private bool Ask(string text, string yes = "OK", string? no = "Cancel", string title = "Sysoptimizer", UIElement? extra = null)
     {
-        var accept = new Button { Content = yes, IsDefault = true, MinWidth = 80, Style = (Style)FindResource("PrimaryButton") };
+        var accept = new Button { Content = yes, IsDefault = true, MinWidth = 80 };
+        accept.SetResourceReference(StyleProperty, "PrimaryButton");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0), Children = { accept } };
         if (no != null) buttons.Children.Add(new Button { Content = no, IsCancel = true, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) });
         else accept.IsCancel = true;

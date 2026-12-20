@@ -23,6 +23,9 @@
 - New tweaks: Game Mode, hardware-accelerated GPU scheduling, mouse acceleration, fullscreen optimizations, Copilot, Click to Do, AI in Edge, Paint and Notepad, Fast Startup and USB selective suspend.
 **And**
 - On a laptop, Performance shows the **battery's health**: its capacity new and now, and its cycles.
+**Classic, in 2.2.1**
+- A fourth look in Settings → Appearance: glossy blue, like PC software from 2008, with a banner over the pages and a status band whose shield turns green, yellow or red with your PC's health.
+- Switching between looks repaints every open window, What's new and the mini panel included.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own

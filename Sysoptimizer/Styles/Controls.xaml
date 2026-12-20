@@ -37,7 +37,7 @@
     <!-- A segment of a segmented control (durations, sub-pages): plain text, the chosen one on a neutral fill -->
     <Style x:Key="PillToggle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{DynamicResource PillForeground}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource PillFocus}" />
         <!-- Natural height even in a row of taller buttons, so a pill stays a pill -->
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="FontSize" Value="12" />
@@ -93,7 +93,7 @@
                     <Grid Background="Transparent">
                         <Track x:Name="PART_Track" IsDirectionReversed="True">
                             <Track.Thumb>
-                                <Thumb Style="{StaticResource GlassScrollThumb}" />
+                                <Thumb Style="{DynamicResource GlassScrollThumb}" />
                             </Track.Thumb>
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" />
@@ -143,7 +143,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ItemsControl">
-                    <ScrollViewer Style="{StaticResource GlassScrollViewer}" CanContentScroll="True" Focusable="False">
+                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}" CanContentScroll="True" Focusable="False">
                         <ItemsPresenter />
                     </ScrollViewer>
                 </ControlTemplate>
@@ -159,7 +159,7 @@
         <Setter Property="BorderThickness" Value="{DynamicResource ControlBorderThickness}" />
         <Setter Property="Padding" Value="14,6" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource ThemedFocus}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -195,7 +195,7 @@
     <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
         <Setter Property="Padding" Value="8,0,0,0" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource ThemedFocus}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
@@ -227,7 +227,7 @@
          Fluent glyph) and a name; the chosen row sits on a neutral fill. A row with no icon is a section title. -->
     <Style TargetType="TabItem">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource ThemedFocus}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
@@ -320,7 +320,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12,6" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ThemedFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource ThemedFocus}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
@@ -597,7 +597,7 @@
     <Style x:Key="Switch" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource PillFocus}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">

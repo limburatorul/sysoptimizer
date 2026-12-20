@@ -1,0 +1,113 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Classic: the look of a 2008 Windows Live app on Vista. Colours sampled from one; Styles/Classic.xaml holds its controls. -->
+
+    <!-- Surfaces and text -->
+    <LinearGradientBrush x:Key="Sidebar" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFECF3F6" Offset="0" />
+        <GradientStop Color="#FFECF3F6" Offset="0.35" />
+        <GradientStop Color="#FFD8E5E9" Offset="0.6" />
+        <GradientStop Color="#FFD5E4E8" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="WindowClient" Color="#FFECF3F6" />
+    <SolidColorBrush x:Key="Surface" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="SurfaceElevated" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="CardBackground" Color="#FFF5F8FA" />
+    <SolidColorBrush x:Key="Border" Color="#FFC9D9E0" />
+    <SolidColorBrush x:Key="TextPrimary" Color="#FF000000" />
+    <SolidColorBrush x:Key="TextSecondary" Color="#FF6D6D6D" />
+    <SolidColorBrush x:Key="LogForeground" Color="#FF000000" />
+    <SolidColorBrush x:Key="Link" Color="#FF3E6FD0" />
+
+    <!-- Accent: Vista's hot-track blue -->
+    <SolidColorBrush x:Key="Accent" Color="#FF3C7FB1" />
+    <SolidColorBrush x:Key="AccentDim" Color="#263C7FB1" />
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFFFF" />
+
+    <!-- Selection and hover: Vista's glossy light blue -->
+    <LinearGradientBrush x:Key="SidebarSelected" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFE4F3FB" Offset="0" />
+        <GradientStop Color="#FFC4E5F6" Offset="0.5" />
+        <GradientStop Color="#FF98D1EF" Offset="0.5" />
+        <GradientStop Color="#FF6DB6DD" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="SidebarHover" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFFAFCFE" Offset="0" />
+        <GradientStop Color="#FFE8F4FC" Offset="0.5" />
+        <GradientStop Color="#FFD9EEFA" Offset="0.5" />
+        <GradientStop Color="#FFC4E4F7" Offset="1" />
+    </LinearGradientBrush>
+
+    <!-- Scrollbar -->
+    <SolidColorBrush x:Key="ScrollThumb" Color="#FFC2C3C9" />
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#FF8CBEE0" />
+    <SolidColorBrush x:Key="ScrollThumbActive" Color="#FF5FA3D3" />
+
+    <!-- One colour per metric -->
+    <SolidColorBrush x:Key="AccentCpu" Color="#FF2B6CC0" />
+    <SolidColorBrush x:Key="AccentMem" Color="#FF8A3FB0" />
+    <SolidColorBrush x:Key="AccentGpu" Color="#FF1B8B18" />
+
+    <!-- Good / fair / at risk: OneCare's green, yellow and red -->
+    <SolidColorBrush x:Key="StatusGood" Color="#FF1B8B18" />
+    <SolidColorBrush x:Key="StatusWarn" Color="#FFD88A00" />
+    <SolidColorBrush x:Key="StatusBad" Color="#FFC8201C" />
+
+    <!-- Buttons: Vista's two-tone gloss -->
+    <LinearGradientBrush x:Key="ButtonBackground" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFF2F2F2" Offset="0" />
+        <GradientStop Color="#FFEBEBEB" Offset="0.5" />
+        <GradientStop Color="#FFDDDDDD" Offset="0.5" />
+        <GradientStop Color="#FFCFCFCF" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ButtonForeground" Color="#FF000000" />
+    <SolidColorBrush x:Key="ButtonBorder" Color="#FF707070" />
+    <LinearGradientBrush x:Key="ButtonHoverBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FF5794BF" Offset="0" />
+        <GradientStop Color="#FFB7D5EA" Offset="0.15" />
+        <GradientStop Color="#FFB7D5EA" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PillBackground" Color="#FFE8E8E8" />
+    <SolidColorBrush x:Key="PillForeground" Color="#FF000000" />
+    <SolidColorBrush x:Key="PillBackgroundSelected" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="PillBorderSelected" Color="#FF898C95" />
+    <SolidColorBrush x:Key="PillForegroundSelected" Color="#FF000000" />
+    <!-- A text box's sunken edge: darker along the top -->
+    <LinearGradientBrush x:Key="CheckBorder" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFABADB3" Offset="0" />
+        <GradientStop Color="#FFE2E3EA" Offset="0.15" />
+        <GradientStop Color="#FFE3E9EF" Offset="1" />
+    </LinearGradientBrush>
+    <Thickness x:Key="ControlBorderThickness">1</Thickness>
+
+    <!-- Shape: Vista's small radii -->
+    <CornerRadius x:Key="CardRadius">3</CornerRadius>
+    <CornerRadius x:Key="ControlRadius">2</CornerRadius>
+    <CornerRadius x:Key="PillRadius">3,3,0,0</CornerRadius>
+    <CornerRadius x:Key="CheckRadius">0</CornerRadius>
+    <CornerRadius x:Key="PopupRadius">0</CornerRadius>
+
+    <!-- Type: Segoe UI as Vista shipped it -->
+    <FontFamily x:Key="UiFont">Segoe UI</FontFamily>
+    <sys:Double x:Key="GraphStroke">1</sys:Double>
+
+    <LinearGradientBrush x:Key="AreaFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#50D88A00" Offset="0" />
+        <GradientStop Color="#08D88A00" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AreaFillCpu" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#502B6CC0" Offset="0" />
+        <GradientStop Color="#082B6CC0" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AreaFillMem" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#508A3FB0" Offset="0" />
+        <GradientStop Color="#088A3FB0" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AreaFillGpu" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#501B8B18" Offset="0" />
+        <GradientStop Color="#081B8B18" Offset="1" />
+    </LinearGradientBrush>
+
+</ResourceDictionary>

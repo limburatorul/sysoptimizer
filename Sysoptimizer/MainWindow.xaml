@@ -111,7 +111,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
             <Setter Property="HorizontalContentAlignment" Value="Right" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource PillFocus}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -131,7 +131,7 @@
         <Style x:Key="DeviceItem" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,0,0,4" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource PillFocus}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
@@ -155,11 +155,83 @@
 
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0">
+        <!-- Classic: the banner, deep blue fading to the pane's pale blue, with light sweeping across it -->
+        <Grid x:Name="ClassicBanner" Height="76" ClipToBounds="True" Visibility="Collapsed">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FF063878" Offset="0" />
+                    <GradientStop Color="#FF0A4480" Offset="0.08" />
+                    <GradientStop Color="#FF0E5189" Offset="0.17" />
+                    <GradientStop Color="#FF135D91" Offset="0.25" />
+                    <GradientStop Color="#FF1B6C9B" Offset="0.33" />
+                    <GradientStop Color="#FF2A7AA5" Offset="0.42" />
+                    <GradientStop Color="#FF3787AC" Offset="0.5" />
+                    <GradientStop Color="#FF4B97B7" Offset="0.58" />
+                    <GradientStop Color="#FF519FB8" Offset="0.67" />
+                    <GradientStop Color="#FF69AFC0" Offset="0.75" />
+                    <GradientStop Color="#FF89C0CB" Offset="0.83" />
+                    <GradientStop Color="#FFC0DDE1" Offset="0.92" />
+                    <GradientStop Color="#FFE5F0F3" Offset="0.97" />
+                    <GradientStop Color="#FFECF3F6" Offset="1" />
+                </LinearGradientBrush>
+            </Grid.Background>
+            <Canvas IsHitTestVisible="False">
+                <Path Canvas.Left="280" Data="M0,76 C180,10 520,-6 900,30 L900,40 C540,8 220,22 0,76 Z" Opacity="0.35">
+                    <Path.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#00FFFFFF" Offset="0" />
+                            <GradientStop Color="#C0FFFFFF" Offset="0.55" />
+                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Path.Fill>
+                </Path>
+                <Path Canvas.Left="560" Data="M0,60 C200,0 600,-10 1000,20 L1000,26 C620,0 260,10 0,60 Z" Opacity="0.25">
+                    <Path.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#00FFFFFF" Offset="0" />
+                            <GradientStop Color="#FFFFFFFF" Offset="0.5" />
+                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Path.Fill>
+                </Path>
+            </Canvas>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="20,12,0,0">
+                <Image Source="app.ico" Width="32" Height="32" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock VerticalAlignment="Center" Foreground="White" FontSize="22" TextOptions.TextFormattingMode="Ideal">
+                    <TextBlock.Effect>
+                        <DropShadowEffect Color="#FF06305F" BlurRadius="4" ShadowDepth="1" Opacity="0.6" />
+                    </TextBlock.Effect>
+                    <Run Text="Protagonist Labs" FontWeight="Normal" /><Run Text=" Sysoptimizer" FontWeight="Light" />
+                </TextBlock>
+            </StackPanel>
+            <!-- (?) Help ▾ -->
+            <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,18,0" Padding="4,1" Click="BannerHelp_Click" Background="Transparent" BorderThickness="0"
+                    AutomationProperties.Name="Help" ToolTip="Help">
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="16" Height="16" Margin="0,0,5,0">
+                        <Ellipse Stroke="#FF0B3A6E">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush GradientOrigin="0.35,0.25">
+                                    <GradientStop Color="#FF9DD0F5" Offset="0" />
+                                    <GradientStop Color="#FF2B78C6" Offset="0.7" />
+                                    <GradientStop Color="#FF13498A" Offset="1" />
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <TextBlock Text="?" Foreground="White" FontWeight="Bold" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="Help" Foreground="White" TextDecorations="Underline" VerticalAlignment="Center" />
+                    <TextBlock Text=" ▾" Foreground="White" FontSize="9" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Border Grid.Row="1">
             <TabControl x:Name="Tabs">
                 <!-- The foot of the sidebar: which PC is shown, and the tip jar -->
                 <TabControl.Tag>
@@ -167,11 +239,11 @@
                         <TextBlock Text="Showing" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="10,0,0,4" />
                         <ComboBox x:Name="HistorySourceCombo" SelectionChanged="HistorySource_Changed" AutomationProperties.Name="Which PC to show" ToolTip="This PC, or one added under Settings → Remote monitoring" />
                         <Button x:Name="PizzaButton" Content="&#x1F355;  Buy me a pizza" Click="Pizza_Click" Margin="0,10,0,0" HorizontalAlignment="Stretch"
-                                Style="{StaticResource PrimaryButton}" Background="{DynamicResource StatusBad}"
+                                Style="{DynamicResource PrimaryButton}" Background="{DynamicResource StatusBad}"
                                 AutomationProperties.Name="Buy me a pizza" ToolTip="Optional. It goes toward code signing and a Steam listing." />
                     </StackPanel>
                 </TabControl.Tag>
-                <TabItem Header="Monitor" Style="{StaticResource SidebarSection}" />
+                <TabItem Header="Monitor" Style="{DynamicResource SidebarSection}" />
 
                 <TabItem Header="Processes" Tag="&#xE8FD;" IsSelected="True">
                     <DockPanel>
@@ -183,7 +255,7 @@
                                     <UniformGrid x:Name="SummaryStrip" DockPanel.Dock="Top" Rows="1" Height="112" Margin="0,0,0,12" />
                                     <Border x:Name="ThisPcPane" DockPanel.Dock="Right" Width="270" Margin="12,0,0,0" Padding="16,14" CornerRadius="{DynamicResource CardRadius}"
                                             Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                                        <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                        <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                             <Grid>
                                                 <StackPanel x:Name="ThisPcContent">
                                                     <TextBlock x:Name="ThisPcTitle" Text="This PC" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8" />
@@ -213,7 +285,7 @@
                                                     <StackPanel x:Name="DetailFacts" Margin="0,4,0,0" />
                                                     <WrapPanel Margin="0,14,0,0">
                                                         <Button x:Name="DetailOpenButton" Content="Open file location" Click="DetailOpen_Click" Margin="0,0,8,8" />
-                                                        <Button Content="End task" Style="{StaticResource PrimaryButton}" Click="DetailEnd_Click" Margin="0,0,8,8" />
+                                                        <Button Content="End task" Style="{DynamicResource PrimaryButton}" Click="DetailEnd_Click" Margin="0,0,8,8" />
                                                     </WrapPanel>
                                                 </StackPanel>
                                             </Grid>
@@ -223,9 +295,9 @@
                                         <TextBlock x:Name="ProcessCountText" DockPanel.Dock="Left" FontSize="16" VerticalAlignment="Center" Margin="0,0,16,0" />
                                         <!-- Three views: apps rolled up, who started whom, or every process on its own -->
                                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <RadioButton Content="Apps" Tag="apps" GroupName="ProcessView" Style="{StaticResource PillToggle}" IsChecked="True" Checked="ProcessView_Checked" ToolTip="Each app on one row" />
-                                            <RadioButton Content="Tree" Tag="tree" GroupName="ProcessView" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="ProcessView_Checked" ToolTip="Each process under the one that started it" />
-                                            <RadioButton Content="List" Tag="list" GroupName="ProcessView" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="ProcessView_Checked" ToolTip="Every process on its own row" />
+                                            <RadioButton Content="Apps" Tag="apps" GroupName="ProcessView" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="ProcessView_Checked" ToolTip="Each app on one row" />
+                                            <RadioButton Content="Tree" Tag="tree" GroupName="ProcessView" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="ProcessView_Checked" ToolTip="Each process under the one that started it" />
+                                            <RadioButton Content="List" Tag="list" GroupName="ProcessView" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="ProcessView_Checked" ToolTip="Every process on its own row" />
                                             <CheckBox x:Name="HideSystemBox" Content="Hide Windows' own" Margin="16,0,0,0" VerticalAlignment="Center" Click="ProcessView_Checked"
                                                       ToolTip="Hide the processes that live in the Windows folder (and System, Registry, Memory Compression)" />
                                         </StackPanel>
@@ -253,7 +325,7 @@
                                         <StackPanel Orientation="Horizontal">
                                             <Button x:Name="UnblockButton" Content="Unblock selected" Click="UnblockApps_Click" Margin="0,0,8,0" Visibility="Collapsed" />
                                             <Button x:Name="BlockAppsButton" Content="Block from starting" Click="BlockApps_Click" Margin="0,0,8,0" />
-                                            <Button Content="End task" Style="{StaticResource PrimaryButton}" Click="EndTask_Click" />
+                                            <Button Content="End task" Style="{DynamicResource PrimaryButton}" Click="EndTask_Click" />
                                         </StackPanel>
                                     </StackPanel>
                                     <DockPanel DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12">
@@ -401,7 +473,7 @@
                 </TabItem>
 
                 <TabItem Header="Performance" Tag="&#xE9D9;">
-                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                         <StackPanel Margin="16">
                             <StackPanel x:Name="WatchedPcsPanel" Visibility="Collapsed" Margin="0,0,0,16">
                                 <DockPanel Margin="0,0,10,6">
@@ -457,10 +529,10 @@
                             <DockPanel Margin="0,0,0,12">
                                 <TextBlock DockPanel.Dock="Left" Style="{StaticResource CaseLabel}" Tag="Show last" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0" />
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                    <RadioButton Content="30s" GroupName="Duration" Tag="30" Style="{StaticResource PillToggle}" Checked="DurationPill_Checked" />
-                                    <RadioButton Content="1m" GroupName="Duration" Tag="60" Style="{StaticResource PillToggle}" IsChecked="True" Margin="6,0,0,0" Checked="DurationPill_Checked" />
-                                    <RadioButton Content="2m" GroupName="Duration" Tag="120" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="DurationPill_Checked" />
-                                    <RadioButton Content="5m" GroupName="Duration" Tag="300" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="DurationPill_Checked" />
+                                    <RadioButton Content="30s" GroupName="Duration" Tag="30" Style="{DynamicResource PillToggle}" Checked="DurationPill_Checked" />
+                                    <RadioButton Content="1m" GroupName="Duration" Tag="60" Style="{DynamicResource PillToggle}" IsChecked="True" Margin="6,0,0,0" Checked="DurationPill_Checked" />
+                                    <RadioButton Content="2m" GroupName="Duration" Tag="120" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="DurationPill_Checked" />
+                                    <RadioButton Content="5m" GroupName="Duration" Tag="300" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="DurationPill_Checked" />
                                 </StackPanel>
                             </DockPanel>
                             <!-- The performance page: the devices on the left, the chosen one's page on the right (MainWindow.Performance.cs) -->
@@ -492,7 +564,7 @@
                                     <Button Content="Startup type ▾" Click="ServiceStartType_Click" Margin="0,0,6,0" ToolTip="How Windows starts the ticked services" />
                                     <Button Content="Delete…" Click="ServiceDelete_Click" Margin="0,0,16,0" ToolTip="Remove the ticked services from Windows" />
                                     <Button Content="Re-enable" Click="EnableServices_Click" Margin="0,0,6,0" ToolTip="Back to how Windows starts it, and start it" />
-                                    <Button Content="Stop and disable" Style="{StaticResource PrimaryButton}" Click="DisableServices_Click" ToolTip="Stop it and keep it from starting again" />
+                                    <Button Content="Stop and disable" Style="{DynamicResource PrimaryButton}" Click="DisableServices_Click" ToolTip="Stop it and keep it from starting again" />
                                 </StackPanel>
                             </WrapPanel>
                             <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" TextElement.FontSize="12">
@@ -613,7 +685,7 @@
                                                     </Border>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="1" Text="{Binding Publisher}" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding IsOn, Mode=OneWay}" Click="StartupSwitch_Click" VerticalAlignment="Center"
+                                                <CheckBox Grid.Column="2" Style="{DynamicResource Switch}" IsChecked="{Binding IsOn, Mode=OneWay}" Click="StartupSwitch_Click" VerticalAlignment="Center"
                                                           AutomationProperties.Name="{Binding Name, StringFormat='{}{0} starts with Windows'}" />
                                                 <TextBlock Grid.Column="3" Text="{Binding Location}" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" />
                                                 <TextBlock Grid.Column="4" Text="{Binding Command}" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Command}" VerticalAlignment="Center" />
@@ -697,11 +769,11 @@
                     <!-- The recorded side of the app: the chart over time, each app's own history, Windows' events and the privacy log -->
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,14,16,0">
-                            <RadioButton x:Name="HistoryChartPill" Content="Chart" GroupName="HistoryPages" Tag="{Binding ElementName=HistoryChartPage}" Style="{StaticResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" />
-                            <RadioButton Content="Apps" GroupName="HistoryPages" Tag="{Binding ElementName=AppHistoryPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
+                            <RadioButton x:Name="HistoryChartPill" Content="Chart" GroupName="HistoryPages" Tag="{Binding ElementName=HistoryChartPage}" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" />
+                            <RadioButton Content="Apps" GroupName="HistoryPages" Tag="{Binding ElementName=AppHistoryPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
                                          ToolTip="Each app's CPU, memory and GPU over the last hour, day, week or month" />
-                            <RadioButton Content="Events" GroupName="HistoryPages" Tag="{Binding ElementName=EventsPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" />
-                            <RadioButton Content="Privacy" GroupName="HistoryPages" Tag="{Binding ElementName=PrivacyPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
+                            <RadioButton Content="Events" GroupName="HistoryPages" Tag="{Binding ElementName=EventsPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" />
+                            <RadioButton Content="Privacy" GroupName="HistoryPages" Tag="{Binding ElementName=PrivacyPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
                                          ToolTip="Apps that used your camera, microphone or location" />
                         </StackPanel>
                         <Grid>
@@ -733,20 +805,20 @@
                                         <Button Content="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="12,4" FontSize="11" VerticalAlignment="Center" Click="HistoryPrev_Click" Margin="12,0,0,0" ToolTip="Earlier" AutomationProperties.Name="Earlier" />
                                         <Button Content="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="12,4" FontSize="11" VerticalAlignment="Center" Click="HistoryNext_Click" Margin="6,0,0,0" ToolTip="Later" AutomationProperties.Name="Later" />
                                         <Button Content="Now" Padding="12,4" FontSize="11" VerticalAlignment="Center" Click="HistoryNow_Click" Margin="6,0,0,0" />
-                                        <ToggleButton x:Name="HistoryCompareToggle" Content="Compare" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="HistoryCompare_Click" Unchecked="HistoryCompare_Click"
+                                        <ToggleButton x:Name="HistoryCompareToggle" Content="Compare" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="HistoryCompare_Click" Unchecked="HistoryCompare_Click"
                                                       ToolTip="Draws the same length of time just before this one as a dashed line, and compares their averages and peaks" />
                                     </StackPanel>
                                 </DockPanel>
                                 <!-- The readings, each with its value now (or at the pointer), as a row over the chart -->
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
-                                        <RadioButton x:Name="HistoryMetricCpu" MinWidth="96" Content="CPU" GroupName="HistoryMetric" Tag="cpu" Style="{StaticResource PillToggle}" IsChecked="True" Checked="HistoryMetric_Checked" />
-                                        <RadioButton x:Name="HistoryMetricMem" MinWidth="96" Content="Memory" GroupName="HistoryMetric" Tag="mem" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" />
-                                        <RadioButton x:Name="HistoryMetricGpu" MinWidth="96" Content="GPU" GroupName="HistoryMetric" Tag="gpu" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" />
-                                        <RadioButton x:Name="HistoryMetricDisk" MinWidth="96" Content="Disk" GroupName="HistoryMetric" Tag="disk" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" ToolTip="Read and write speed, MB/s" />
-                                        <RadioButton x:Name="HistoryMetricNet" MinWidth="96" Content="Network" GroupName="HistoryMetric" Tag="net" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" ToolTip="Download and upload, Mbps" />
-                                        <RadioButton x:Name="HistoryMetricPower" MinWidth="96" Content="Power" GroupName="HistoryMetric" Tag="power" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" ToolTip="CPU + GPU power draw, W" />
+                                        <RadioButton x:Name="HistoryMetricCpu" MinWidth="96" Content="CPU" GroupName="HistoryMetric" Tag="cpu" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="HistoryMetric_Checked" />
+                                        <RadioButton x:Name="HistoryMetricMem" MinWidth="96" Content="Memory" GroupName="HistoryMetric" Tag="mem" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" />
+                                        <RadioButton x:Name="HistoryMetricGpu" MinWidth="96" Content="GPU" GroupName="HistoryMetric" Tag="gpu" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" />
+                                        <RadioButton x:Name="HistoryMetricDisk" MinWidth="96" Content="Disk" GroupName="HistoryMetric" Tag="disk" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" ToolTip="Read and write speed, MB/s" />
+                                        <RadioButton x:Name="HistoryMetricNet" MinWidth="96" Content="Network" GroupName="HistoryMetric" Tag="net" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" ToolTip="Download and upload, Mbps" />
+                                        <RadioButton x:Name="HistoryMetricPower" MinWidth="96" Content="Power" GroupName="HistoryMetric" Tag="power" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="HistoryMetric_Checked" ToolTip="CPU + GPU power draw, W" />
                                         <!-- The rarer metrics: in the More list; their pills stay, out of sight, as the selection itself -->
-                                        <ToggleButton x:Name="HistoryMetricMore" Content="More ▾" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Click="HistoryMetricMore_Click"
+                                        <ToggleButton x:Name="HistoryMetricMore" Content="More ▾" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Click="HistoryMetricMore_Click"
                                                       ToolTip="FPS, fans, battery" AutomationProperties.Name="More metrics" />
                                         <StackPanel x:Name="HistoryMoreMetrics" Visibility="Collapsed">
                                             <RadioButton x:Name="HistoryMetricFps" Content="FPS" GroupName="HistoryMetric" Tag="fps" Checked="HistoryMetric_Checked"
@@ -834,9 +906,9 @@
                                                           ToolTip="Rank the apps by the energy Windows itself recorded (screen, disk and network included) instead of the estimate from CPU and GPU use. Windows writes it about once an hour and keeps about a week." />
                                                 <TextBox x:Name="HistoryAppSearch" Style="{StaticResource SearchBox}" Width="180" VerticalAlignment="Center" TextChanged="HistoryAppSearch_Changed" AutomationProperties.Name="Search processes" ToolTip="Search processes" />
                                             </StackPanel>
-                                            <RadioButton x:Name="HistoryListMoment" Content="Moment" GroupName="HistoryListMode" Style="{StaticResource PillToggle}" IsChecked="True" Checked="HistoryListMode_Checked" FontSize="11"
+                                            <RadioButton x:Name="HistoryListMoment" Content="Moment" GroupName="HistoryListMode" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="HistoryListMode_Checked" FontSize="11"
                                                          ToolTip="The apps running where the pointer is on the chart (or the pinned moment)" />
-                                            <RadioButton x:Name="HistoryListRange" Content="Range" GroupName="HistoryListMode" Style="{StaticResource PillToggle}" Margin="4,0,12,0" Checked="HistoryListMode_Checked" FontSize="11"
+                                            <RadioButton x:Name="HistoryListRange" Content="Range" GroupName="HistoryListMode" Style="{DynamicResource PillToggle}" Margin="4,0,12,0" Checked="HistoryListMode_Checked" FontSize="11"
                                                          ToolTip="The apps across everything in view, averaged" />
                                             <Grid VerticalAlignment="Center">
                                                 <TextBlock x:Name="HistoryCursorTitle" Text="Hover to see what was running · click to pin a moment · drag across a stretch or scroll to zoom · click an app below to chart it · right-drag to move, right-click to clear" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap" />
@@ -951,7 +1023,7 @@
                                                 <TextBlock x:Name="AppListTitle" DockPanel.Dock="Top" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap" />
                                                 <ItemsControl x:Name="AppHistoryList" Style="{StaticResource VirtualList}" ItemTemplate="{StaticResource AppHistoryRowTemplate}" />
                                             </DockPanel>
-                                            <ScrollViewer Grid.Column="2" Style="{StaticResource GlassScrollViewer}">
+                                            <ScrollViewer Grid.Column="2" Style="{DynamicResource GlassScrollViewer}">
                                                 <StackPanel Margin="0,0,10,0">
                                                     <TextBlock x:Name="AppTitle" Text="Pick an app on the left" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock x:Name="AppSummary" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,10" />
@@ -976,9 +1048,9 @@
                     </DockPanel>
                 </TabItem>
 
-                <TabItem Header="System" Style="{StaticResource SidebarSection}" />
+                <TabItem Header="System" Style="{DynamicResource SidebarSection}" />
                 <TabItem Header="Hardware" Tag="&#xE950;">
-                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                         <StackPanel>
                             <Border x:Name="DriveHealthPanel" Visibility="Collapsed" Margin="16,16,16,0" Padding="14,10" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
                                 <StackPanel>
@@ -1021,7 +1093,7 @@
 
                 <!-- Sysoptimizer's own fan control (Services/FanService.cs), in the spirit of FanControl: none of its code -->
                 <TabItem Header="Fan Controls" Tag="&#xEC4A;">
-                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                         <StackPanel Margin="16">
                             <StackPanel.Resources>
                                 <Style x:Key="FanCard" TargetType="Border">
@@ -1323,7 +1395,7 @@
                 </TabItem>
 
                 <TabItem Header="Stress test" Tag="&#xE945;">
-                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                         <StackPanel Margin="16">
                             <StackPanel.Resources>
                                 <Style x:Key="StressCard" TargetType="Border">
@@ -1344,7 +1416,7 @@
                             <Border Style="{StaticResource StressCard}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
-                                        <Button x:Name="StressButton" Content="Start" MinWidth="110" Style="{StaticResource PrimaryButton}" Click="Stress_Click" />
+                                        <Button x:Name="StressButton" Content="Start" MinWidth="110" Style="{DynamicResource PrimaryButton}" Click="Stress_Click" />
                                         <TextBlock x:Name="StressElapsed" Margin="0,6,0,0" HorizontalAlignment="Center" FontSize="20" Typography.NumeralAlignment="Tabular" Text="0:00:00" />
                                     </StackPanel>
                                     <StackPanel>
@@ -1375,7 +1447,7 @@
                     <DockPanel>
                         <Border x:Name="HealthCardBorder" Padding="20" Margin="16,14,16,0" DockPanel.Dock="Top" CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" x:Name="OptimizeNowButton" Content="Optimize now" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Click="OptimizeNow_Click" />
+                                <Button DockPanel.Dock="Right" x:Name="OptimizeNowButton" Content="Optimize now" Style="{DynamicResource PrimaryButton}" VerticalAlignment="Center" Click="OptimizeNow_Click" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="SYSTEM HEALTH" Foreground="{DynamicResource TextSecondary}" FontSize="12" FontWeight="SemiBold" />
                                     <DockPanel>
@@ -1394,28 +1466,28 @@
                             </DockPanel>
                         </Border>
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,14,16,0">
-                                    <RadioButton Content="Clean up" GroupName="ToolsGroups" Tag="{Binding ElementName=CleanGroup}" Style="{StaticResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" ToolTip="Temporary files and pre-installed apps" />
-                                    <RadioButton Content="Speed up" GroupName="ToolsGroups" Tag="{Binding ElementName=SpeedGroup}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Windows tweaks" />
-                                    <RadioButton Content="Apps" GroupName="ToolsGroups" Tag="{Binding ElementName=InstallPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Install and update apps with winget" />
-                                    <RadioButton Content="Files" GroupName="ToolsGroups" Tag="{Binding ElementName=FilesGroup}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Duplicate and large files" />
-                                    <RadioButton Content="Schedule" GroupName="ToolsGroups" Tag="{Binding ElementName=SchedulePage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Run things on their own, on this PC or the watched ones" />
-                                    <RadioButton Content="Tasks" GroupName="ToolsGroups" Tag="{Binding ElementName=TasksPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Every scheduled task: run, turn off or delete one" />
-                                    <RadioButton Content="HOSTS" GroupName="ToolsGroups" Tag="{Binding ElementName=HostsPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Edit Windows' HOSTS file" />
+                                    <RadioButton Content="Clean up" GroupName="ToolsGroups" Tag="{Binding ElementName=CleanGroup}" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" ToolTip="Temporary files and pre-installed apps" />
+                                    <RadioButton Content="Speed up" GroupName="ToolsGroups" Tag="{Binding ElementName=SpeedGroup}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Windows tweaks" />
+                                    <RadioButton Content="Apps" GroupName="ToolsGroups" Tag="{Binding ElementName=InstallPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Install and update apps with winget" />
+                                    <RadioButton Content="Files" GroupName="ToolsGroups" Tag="{Binding ElementName=FilesGroup}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Duplicate and large files" />
+                                    <RadioButton Content="Schedule" GroupName="ToolsGroups" Tag="{Binding ElementName=SchedulePage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Run things on their own, on this PC or the watched ones" />
+                                    <RadioButton Content="Tasks" GroupName="ToolsGroups" Tag="{Binding ElementName=TasksPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Every scheduled task: run, turn off or delete one" />
+                                    <RadioButton Content="HOSTS" GroupName="ToolsGroups" Tag="{Binding ElementName=HostsPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" ToolTip="Edit Windows' HOSTS file" />
                                 </StackPanel>
                         <Grid>
                                 <DockPanel x:Name="CleanGroup">
                                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,10,16,0">
-                                        <RadioButton Content="Temporary files" GroupName="CleanGroupPages" FontSize="11" Tag="{Binding ElementName=CleanupPage}" Style="{StaticResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" />
-                                        <RadioButton Content="Debloat" GroupName="CleanGroupPages" FontSize="11" Tag="{Binding ElementName=DebloatPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" />
+                                        <RadioButton Content="Temporary files" GroupName="CleanGroupPages" FontSize="11" Tag="{Binding ElementName=CleanupPage}" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" />
+                                        <RadioButton Content="Debloat" GroupName="CleanGroupPages" FontSize="11" Tag="{Binding ElementName=DebloatPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" />
                                     </StackPanel>
                                     <Grid>
                                         <Border x:Name="CleanupPage">
                                             <DockPanel Margin="16">
                                                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
                                                     <Button Content="Analyze" Click="AnalyzeCleanup_Click" Margin="0,0,8,0" />
-                                                    <Button Content="Clean selected" Style="{StaticResource PrimaryButton}" Click="Clean_Click" />
+                                                    <Button Content="Clean selected" Style="{DynamicResource PrimaryButton}" Click="Clean_Click" />
                                                 </StackPanel>
-                                                <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                                <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                                     <ItemsControl x:Name="CleanupList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
@@ -1440,11 +1512,11 @@
                                         <Border Visibility="Collapsed" x:Name="DebloatPage">
                                             <DockPanel Margin="16">
                                                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                                                    <Button Content="Remove selected" Style="{StaticResource PrimaryButton}" Click="RemoveBloatware_Click" />
+                                                    <Button Content="Remove selected" Style="{DynamicResource PrimaryButton}" Click="RemoveBloatware_Click" />
                                                 </StackPanel>
                                                 <TextBlock DockPanel.Dock="Top" Margin="0,0,0,12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"
                                                            Text="Pre-installed apps most people never open. Removing one affects this PC only; most can be reinstalled from the Microsoft Store." />
-                                                <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                                <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                                     <ItemsControl x:Name="BloatwareList">
                                                         <ItemsControl.ItemsPanel>
                                                             <ItemsPanelTemplate>
@@ -1480,7 +1552,7 @@
                                                     <Button Content="Export..." Click="ExportTweaks_Click" Margin="0,0,8,0" />
                                                     <Button Content="Import..." Click="ImportTweaks_Click" Margin="0,0,16,0" />
                                                     <Button Content="Revert selected" Click="RevertTweaks_Click" Margin="0,0,8,0" />
-                                                    <Button Content="Apply selected" Style="{StaticResource PrimaryButton}" Click="ApplyTweaks_Click" />
+                                                    <Button Content="Apply selected" Style="{DynamicResource PrimaryButton}" Click="ApplyTweaks_Click" />
                                                 </StackPanel>
                                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                                                     <TextBlock Text="Select" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="0,0,8,0" />
@@ -1490,7 +1562,7 @@
                                                     <Button Content="None" Tag="None" Click="TweakPreset_Click" />
                                                     <TextBlock Text="then Apply selected" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="10,0,0,0" FontSize="11" />
                                                 </StackPanel>
-                                                <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                                <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                                     <ItemsControl x:Name="TweaksList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
@@ -1530,7 +1602,7 @@
                                     </DockPanel>
                                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
                                         <Button x:Name="UpgradeAllButton" Content="Update all (winget)" Click="UpgradeAll_Click" Margin="0,0,8,0" />
-                                        <Button x:Name="InstallSelectedButton" Content="Install selected" Style="{StaticResource PrimaryButton}" Click="InstallApps_Click" />
+                                        <Button x:Name="InstallSelectedButton" Content="Install selected" Style="{DynamicResource PrimaryButton}" Click="InstallApps_Click" />
                                     </StackPanel>
                                     <WrapPanel x:Name="RemoteInstallPanel" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,12,0,0">
                                         <Button Content="Install a file…" Click="InstallRemoteFile_Click" Margin="0,0,8,6"
@@ -1542,7 +1614,7 @@
                                         <TextBox x:Name="InstallArgsBox" Width="160" MaxLength="1024" VerticalContentAlignment="Center" Margin="0,0,0,6" AutomationProperties.Name="Installer options"
                                                  ToolTip="Passed to an .exe installer (a file or a link), such as /S, /silent or /quiet. Without them, the installer waits for someone to click through it on that PC. An .msi always installs quietly." />
                                     </WrapPanel>
-                                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                         <ItemsControl x:Name="AppsList">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
@@ -1563,8 +1635,8 @@
                             </Border>
                                 <DockPanel x:Name="FilesGroup" Visibility="Collapsed">
                                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,10,16,0">
-                                        <RadioButton Content="Duplicates" GroupName="FilesGroupPages" FontSize="11" Tag="{Binding ElementName=DuplicatesPage}" Style="{StaticResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" />
-                                        <RadioButton Content="Large files" GroupName="FilesGroupPages" FontSize="11" Tag="{Binding ElementName=LargeFilesPage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" />
+                                        <RadioButton Content="Duplicates" GroupName="FilesGroupPages" FontSize="11" Tag="{Binding ElementName=DuplicatesPage}" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="SubPage_Checked" />
+                                        <RadioButton Content="Large files" GroupName="FilesGroupPages" FontSize="11" Tag="{Binding ElementName=LargeFilesPage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked" />
                                     </StackPanel>
                                     <Grid>
                                         <Border x:Name="DuplicatesPage">
@@ -1575,9 +1647,9 @@
                                                     <Button Content="Browse..." Click="BrowseDuplicatesFolder_Click" HorizontalAlignment="Left" />
                                                 </DockPanel>
                                                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                                                    <Button Content="Delete selected" Style="{StaticResource PrimaryButton}" Click="DeleteDuplicates_Click" />
+                                                    <Button Content="Delete selected" Style="{DynamicResource PrimaryButton}" Click="DeleteDuplicates_Click" />
                                                 </StackPanel>
-                                                <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                                <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                                     <ItemsControl x:Name="DuplicatesList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
@@ -1611,9 +1683,9 @@
                                                     <Button Content="Browse..." Click="BrowseLargeFilesFolder_Click" HorizontalAlignment="Left" />
                                                 </DockPanel>
                                                 <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                                                    <Button Content="Delete selected" Style="{StaticResource PrimaryButton}" Click="DeleteLargeFiles_Click" />
+                                                    <Button Content="Delete selected" Style="{DynamicResource PrimaryButton}" Click="DeleteLargeFiles_Click" />
                                                 </StackPanel>
-                                                <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                                <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                                     <ItemsControl x:Name="LargeFilesList">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
@@ -1647,10 +1719,10 @@
                                         <ComboBox x:Name="ScheduleDaysCombo" Width="170" Margin="0,0,8,6" AutomationProperties.Name="Which days" />
                                         <TextBlock Text="at" VerticalAlignment="Center" Margin="0,0,8,6" />
                                         <TextBox x:Name="ScheduleTimeBox" Width="70" Text="3:00" VerticalContentAlignment="Center" Margin="0,0,8,6" AutomationProperties.Name="Time, hours and minutes" />
-                                        <Button Content="Add" Style="{StaticResource PrimaryButton}" Click="ScheduleAdd_Click" Margin="0,0,0,6" />
+                                        <Button Content="Add" Style="{DynamicResource PrimaryButton}" Click="ScheduleAdd_Click" Margin="0,0,0,6" />
                                     </WrapPanel>
                                     <TextBlock x:Name="ScheduleStatus" DockPanel.Dock="Top" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,0,0,8" />
-                                    <ScrollViewer Style="{StaticResource GlassScrollViewer}">
+                                    <ScrollViewer Style="{DynamicResource GlassScrollViewer}">
                                         <ItemsControl x:Name="ScheduleList">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -1709,7 +1781,7 @@
                                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
                                                             <TextBlock Text="{Binding Folder}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
-                                                        <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Enabled, Mode=OneWay}" Click="TaskSwitch_Click" VerticalAlignment="Center"
+                                                        <CheckBox Grid.Column="1" Style="{DynamicResource Switch}" IsChecked="{Binding Enabled, Mode=OneWay}" Click="TaskSwitch_Click" VerticalAlignment="Center"
                                                                   AutomationProperties.Name="{Binding Name, StringFormat='{}{0} is on'}" />
                                                         <TextBlock Grid.Column="2" Text="{Binding State}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
                                                         <TextBlock Grid.Column="3" Text="{Binding NextRun}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
@@ -1729,7 +1801,7 @@
                                                Text="Windows' HOSTS file: a name on a line after an address goes to that address instead of where DNS sends it; 0.0.0.0 blocks it. Lines starting with # are notes. The first save keeps the old file as hosts.sysoptimizer.bak beside it." />
                                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
                                         <Button Content="Reload" Click="HostsReload_Click" Margin="0,0,8,0" ToolTip="Read the file again, dropping what isn't saved" />
-                                        <Button Content="Save" Style="{StaticResource PrimaryButton}" Click="HostsSave_Click" ToolTip="Write it and flush Windows' DNS cache, so it counts at once" />
+                                        <Button Content="Save" Style="{DynamicResource PrimaryButton}" Click="HostsSave_Click" ToolTip="Write it and flush Windows' DNS cache, so it counts at once" />
                                     </StackPanel>
                                     <TextBox x:Name="HostsBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="NoWrap" FontFamily="Cascadia Mono, Consolas" FontSize="12"
                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" VerticalContentAlignment="Top" Padding="8" AutomationProperties.Name="HOSTS file" />
@@ -1743,7 +1815,7 @@
 
                 <!-- Settings: one page per subject, picked with the pills like Activity and Tools. Each page lies in two
                      columns across the window, so nothing is squeezed into a narrow strip or needs two screens of scrolling. -->
-                <TabItem Header="Sysoptimizer" Style="{StaticResource SidebarSection}" />
+                <TabItem Header="Sysoptimizer" Style="{DynamicResource SidebarSection}" />
                 <TabItem x:Name="SettingsTab" Header="Settings" Tag="&#xE713;" ToolTip="Alerts, how long the history is kept, remote monitoring">
                     <DockPanel>
                         <DockPanel.Resources>
@@ -1782,20 +1854,21 @@
                         <!-- Light or dark, as on a Mac: Automatic follows Windows' app mode -->
                         <StackPanel x:Name="AppearancePanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="Appearance" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <RadioButton Content="Automatic" Tag="Automatic" GroupName="Appearance" Style="{StaticResource PillToggle}" Checked="Appearance_Checked" ToolTip="Follow Windows' app mode" />
-                            <RadioButton Content="Light" Tag="Light" GroupName="Appearance" Style="{StaticResource PillToggle}" Checked="Appearance_Checked" Margin="2,0,0,0" />
-                            <RadioButton Content="Dark" Tag="Dark" GroupName="Appearance" Style="{StaticResource PillToggle}" Checked="Appearance_Checked" Margin="2,0,0,0" />
+                            <RadioButton Content="Automatic" Tag="Automatic" GroupName="Appearance" Style="{DynamicResource PillToggle}" Checked="Appearance_Checked" ToolTip="Follow Windows' app mode" />
+                            <RadioButton Content="Light" Tag="Light" GroupName="Appearance" Style="{DynamicResource PillToggle}" Checked="Appearance_Checked" Margin="2,0,0,0" />
+                            <RadioButton Content="Dark" Tag="Dark" GroupName="Appearance" Style="{DynamicResource PillToggle}" Checked="Appearance_Checked" Margin="2,0,0,0" />
+                            <RadioButton Content="Classic" Tag="Classic" GroupName="Appearance" Style="{DynamicResource PillToggle}" Checked="Appearance_Checked" Margin="2,0,0,0" ToolTip="Glossy blue, like PC software from 2008" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton Content="Alerts &amp; history" GroupName="SettingsPages" Tag="{Binding ElementName=AlertsPage}" Style="{StaticResource PillToggle}" IsChecked="True" Checked="SubPage_Checked"
+                            <RadioButton Content="Alerts &amp; history" GroupName="SettingsPages" Tag="{Binding ElementName=AlertsPage}" Style="{DynamicResource PillToggle}" IsChecked="True" Checked="SubPage_Checked"
                                          ToolTip="What to warn you about, and how long the history is kept" />
-                            <RadioButton Content="Remote monitoring" GroupName="SettingsPages" Tag="{Binding ElementName=RemotePage}" Style="{StaticResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
+                            <RadioButton Content="Remote monitoring" GroupName="SettingsPages" Tag="{Binding ElementName=RemotePage}" Style="{DynamicResource PillToggle}" Margin="6,0,0,0" Checked="SubPage_Checked"
                                          ToolTip="Share this PC, watch another one, the phone page" />
                         </StackPanel>
                         </DockPanel>
                         <Grid>
                             <!-- Alerts and history: one rule per row with its limit in a column of its own, grouped by what it watches -->
-                            <ScrollViewer x:Name="AlertsPage" Style="{StaticResource GlassScrollViewer}">
+                            <ScrollViewer x:Name="AlertsPage" Style="{DynamicResource GlassScrollViewer}">
                                 <!-- Each page is as wide as the window up to 1200 px. On a wider window it keeps to the left instead of
                                      stretching, so a row's controls stay near its words (the second column takes what is left over). -->
                                 <Grid Margin="16">
@@ -1968,7 +2041,7 @@
                             </ScrollViewer>
 
                             <!-- Remote monitoring: what lets others see this PC on the left, the PCs this one watches on the right -->
-                            <ScrollViewer x:Name="RemotePage" Visibility="Collapsed" Style="{StaticResource GlassScrollViewer}">
+                            <ScrollViewer x:Name="RemotePage" Visibility="Collapsed" Style="{DynamicResource GlassScrollViewer}">
                                 <Grid Margin="16">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="1000*" MaxWidth="1200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                     <Grid>
@@ -2047,7 +2120,7 @@
                                                 <TextBlock Style="{StaticResource CaseLabel}" Tag="Access key or password" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="0,10,0,3" />
                                                 <TextBox x:Name="RemoteAddKeyBox" FontFamily="Cascadia Mono, Consolas" AutomationProperties.Name="Access key or password of the PC to watch" />
                                                 <WrapPanel Margin="0,12,0,0">
-                                                    <Button x:Name="RemoteAddButton" Content="Add" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="RemoteAdd_Click" />
+                                                    <Button x:Name="RemoteAddButton" Content="Add" Style="{DynamicResource PrimaryButton}" Margin="0,0,8,6" Click="RemoteAdd_Click" />
                                                     <Button x:Name="RemoteFindButton" Content="Find on this network" Margin="0,0,0,6" Click="RemoteFind_Click"
                                                             ToolTip="Ask the network which PCs share with Sysoptimizer on this port" />
                                                 </WrapPanel>
@@ -2131,7 +2204,7 @@
                             </Style>
                         </Grid.Resources>
                         <!-- About: what this is and which version on the left, where to go from it on the right -->
-                        <ScrollViewer x:Name="AboutPage" Style="{StaticResource GlassScrollViewer}">
+                        <ScrollViewer x:Name="AboutPage" Style="{DynamicResource GlassScrollViewer}">
                             <Grid Margin="16">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="1000*" MaxWidth="1200" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                 <Grid>
@@ -2199,20 +2272,20 @@
             </TabControl>
         </Border>
 
-        <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
-            <DockPanel Margin="16,6">
+        <Border x:Name="BottomBar" Grid.Row="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
+            <DockPanel x:Name="BottomBarPanel" Margin="16,6">
                 <!-- Status line: the log, the machine's totals, and live updates that can be paused (recording carries on) -->
                 <DockPanel DockPanel.Dock="Top" TextElement.FontSize="11">
-                    <ToggleButton x:Name="LogToggle" DockPanel.Dock="Left" Content="Log" Style="{StaticResource PillToggle}" IsChecked="False" Padding="8,1" Margin="0,0,12,0"
+                    <ToggleButton x:Name="LogToggle" DockPanel.Dock="Left" Content="Log" Style="{DynamicResource PillToggle}" IsChecked="False" Padding="8,1" Margin="0,0,12,0"
                                   ToolTip="Show or hide the log" AutomationProperties.Name="Show log" />
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="LiveStateText" Text="● Updates every 1 s" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
-                        <ToggleButton x:Name="PauseLiveToggle" Content="⏸" Style="{StaticResource PillToggle}" Padding="8,1" Margin="8,0,0,0" Checked="PauseLive_Changed" Unchecked="PauseLive_Changed"
+                        <ToggleButton x:Name="PauseLiveToggle" Content="⏸" Style="{DynamicResource PillToggle}" Padding="8,1" Margin="8,0,0,0" Checked="PauseLive_Changed" Unchecked="PauseLive_Changed"
                                       ToolTip="Freeze the live readings and curves to look at them; the history keeps recording" AutomationProperties.Name="Pause live updates" />
                     </StackPanel>
                     <TextBlock x:Name="StatusTotalsText" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
                 </DockPanel>
-                <ScrollViewer Style="{StaticResource GlassScrollViewer}" VerticalScrollBarVisibility="Auto" Height="114" Margin="0,4,0,0"
+                <ScrollViewer Style="{DynamicResource GlassScrollViewer}" VerticalScrollBarVisibility="Auto" Height="114" Margin="0,4,0,0"
                               Visibility="{Binding IsChecked, ElementName=LogToggle, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock x:Name="LogText" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{DynamicResource LogForeground}" />
                 </ScrollViewer>
