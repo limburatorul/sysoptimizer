@@ -48,6 +48,7 @@ public partial class MainWindow
         InitRemote();
         InitAutomation();
         InitFans();
+        InitColumns();
         InitStress();
         InitMiniPanel();
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;

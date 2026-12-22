@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:Sysoptimizer.Models"
         xmlns:local="clr-namespace:Sysoptimizer"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="Sysoptimizer" Icon="app.ico" Height="916" Width="1440" MinHeight="760" MinWidth="1180"
         Background="Transparent" FontSize="13" FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource TextPrimary}" AllowDrop="True" DragOver="FileLock_DragOver" Drop="FileLock_Drop">
 
@@ -105,6 +106,53 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+        <!-- Column widths, shared by a table's header and its rows: dragging a header's edge changes them (ColumnGrips) -->
+        <sys:Double x:Key="Col.Proc.net">88</sys:Double>
+        <sys:Double x:Key="Col.Proc.gpu">56</sys:Double>
+        <sys:Double x:Key="Col.Proc.io">88</sys:Double>
+        <sys:Double x:Key="Col.Proc.write">88</sys:Double>
+        <sys:Double x:Key="Col.Proc.read">88</sys:Double>
+        <sys:Double x:Key="Col.Proc.ram">84</sys:Double>
+        <sys:Double x:Key="Col.Proc.cpu">64</sys:Double>
+        <sys:Double x:Key="Col.Proc.pid">64</sys:Double>
+        <GridLength x:Key="Col.Services.0">250</GridLength>
+        <GridLength x:Key="Col.Services.1">140</GridLength>
+        <GridLength x:Key="Col.Services.2">56</GridLength>
+        <GridLength x:Key="Col.Services.3">100</GridLength>
+        <GridLength x:Key="Col.Services.4">170</GridLength>
+        <GridLength x:Key="Col.Startup.0">230</GridLength>
+        <GridLength x:Key="Col.Startup.1">170</GridLength>
+        <GridLength x:Key="Col.Startup.2">90</GridLength>
+        <GridLength x:Key="Col.Startup.3">190</GridLength>
+        <GridLength x:Key="Col.Connections.1">56</GridLength>
+        <GridLength x:Key="Col.Connections.2">80</GridLength>
+        <GridLength x:Key="Col.Connections.4">76</GridLength>
+        <GridLength x:Key="Col.Connections.6">86</GridLength>
+        <GridLength x:Key="Col.HistoryApps.1">96</GridLength>
+        <GridLength x:Key="Col.HistoryApps.2">80</GridLength>
+        <GridLength x:Key="Col.HistoryApps.3">90</GridLength>
+        <GridLength x:Key="Col.HistoryApps.4">70</GridLength>
+        <GridLength x:Key="Col.Tasks.0">260</GridLength>
+        <GridLength x:Key="Col.Tasks.1">70</GridLength>
+        <GridLength x:Key="Col.Tasks.2">80</GridLength>
+        <GridLength x:Key="Col.Tasks.3">140</GridLength>
+        <GridLength x:Key="Col.Tasks.4">190</GridLength>
+        <!-- The edge of a column title, a faint line that says it can be dragged to size the column -->
+        <Style x:Key="ColumnGrip" TargetType="Thumb">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="Cursor" Value="SizeWE" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent"><Border x:Name="Line" Width="1" Margin="0,4" Background="{DynamicResource TextSecondary}" Opacity="0.35" /></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Line" Property="Width" Value="2" /><Setter TargetName="Line" Property="Background" Value="{DynamicResource Accent}" /><Setter TargetName="Line" Property="Opacity" Value="1" /></Trigger>
+                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="Line" Property="Width" Value="2" /><Setter TargetName="Line" Property="Background" Value="{DynamicResource Accent}" /><Setter TargetName="Line" Property="Opacity" Value="1" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- A column title in the process table: the column's total over its name, click to sort by it -->
         <Style x:Key="ColumnHeader" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
@@ -118,6 +166,26 @@
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Bottom" />
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- A process column title with a grip on its left edge: these columns hang from the right, so that edge moves -->
+        <Style x:Key="ResizableColumnHeader" TargetType="Button" BasedOn="{StaticResource ColumnHeader}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Bottom" />
+                            </Border>
+                            <Thumb Style="{StaticResource ColumnGrip}" HorizontalAlignment="Left" Margin="-5,0,0,0" Tag="{TemplateBinding Tag}" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
@@ -329,28 +397,28 @@
                                         </StackPanel>
                                     </StackPanel>
                                     <DockPanel DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12">
-                                        <Button DockPanel.Dock="Right" Width="88" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="net" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Network">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.net}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="net" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Network">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalNet" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="Network" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="56" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="gpu" Click="ProcessSort_Click" AutomationProperties.Name="Sort by GPU">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.gpu}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="gpu" Click="ProcessSort_Click" AutomationProperties.Name="Sort by GPU">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalGpu" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="GPU" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="88" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="io" Click="ProcessSort_Click" AutomationProperties.Name="Sort by I/O">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.io}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="io" Click="ProcessSort_Click" AutomationProperties.Name="Sort by I/O">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalIo" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="I/O" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="88" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="write" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Disk write">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.write}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="write" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Disk write">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalWrite" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="Disk write" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="88" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="read" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Disk read">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.read}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="read" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Disk read">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalRead" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="Disk read" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="84" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="ram" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Memory">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.ram}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="ram" Click="ProcessSort_Click" AutomationProperties.Name="Sort by Memory">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalRam" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="Memory" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="64" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="cpu" Click="ProcessSort_Click" AutomationProperties.Name="Sort by CPU">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.cpu}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="cpu" Click="ProcessSort_Click" AutomationProperties.Name="Sort by CPU">
                                             <StackPanel Margin="0,0,8,0"><TextBlock x:Name="ProcessTotalCpu" FontSize="17" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" /><TextBlock Text="CPU" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
-                                        <Button DockPanel.Dock="Right" Width="64" Margin="2,0,0,0" Style="{StaticResource ColumnHeader}" Tag="pid" Click="ProcessSort_Click" AutomationProperties.Name="Sort by PID">
+                                        <Button DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.pid}" Margin="2,0,0,0" Style="{StaticResource ResizableColumnHeader}" Tag="pid" Click="ProcessSort_Click" AutomationProperties.Name="Sort by PID">
                                             <StackPanel Margin="0,0,8,0"><TextBlock Text="PID" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondary}" /></StackPanel>
                                         </Button>
                                         <Button Style="{StaticResource ColumnHeader}" Tag="name" Click="ProcessSort_Click" HorizontalContentAlignment="Left" AutomationProperties.Name="Sort by name">
@@ -363,14 +431,14 @@
                                                 <Button Style="{StaticResource ColumnHeader}" Click="ProcessGroup_Click" HorizontalContentAlignment="Stretch" Background="{DynamicResource PillBackground}" Padding="0,7"
                                                         AutomationProperties.Name="{Binding Title}" ToolTip="Fold or unfold this group">
                                                     <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding NetText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <TextBlock DockPanel.Dock="Right" Width="56" Text="{Binding GpuText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding IoText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding WriteText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding ReadText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <TextBlock DockPanel.Dock="Right" Width="84" Text="{Binding RamText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <TextBlock DockPanel.Dock="Right" Width="64" Text="{Binding CpuText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                            <Border DockPanel.Dock="Right" Width="76" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.net}" Text="{Binding NetText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.gpu}" Text="{Binding GpuText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.io}" Text="{Binding IoText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.write}" Text="{Binding WriteText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.read}" Text="{Binding ReadText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.ram}" Text="{Binding RamText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.cpu}" Text="{Binding CpuText}" TextAlignment="Right" Padding="0,0,8,0" Margin="2,0,0,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                            <Border DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.pid}" Margin="2,0,10,0" />
                                                         <TextBlock x:Name="Chevron" Text="⌄" Width="22" TextAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
                                                         <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
                                                         <Border Background="{DynamicResource AccentDim}" CornerRadius="{DynamicResource PillRadius}" Padding="7,0" Margin="8,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
@@ -389,35 +457,35 @@
                                                 <Border x:Name="RowBorder" Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" MinHeight="34"
                                                         MouseLeftButtonUp="ProcessRow_Select" GotKeyboardFocus="ProcessRow_Select" ContextMenuOpening="ProcessMenu_Opening" ContextMenu="{StaticResource ProcessMenu}">
                                                     <DockPanel>
-                                                        <Grid DockPanel.Dock="Right" Width="88" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.net}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding NetHeat}" />
                                                             <TextBlock Text="{Binding NetText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <Grid DockPanel.Dock="Right" Width="56" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.gpu}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding GpuHeat}" />
                                                             <TextBlock Text="{Binding GpuText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <Grid DockPanel.Dock="Right" Width="88" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.io}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding IoHeat}" />
                                                             <TextBlock Text="{Binding IoText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <Grid DockPanel.Dock="Right" Width="88" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.write}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding WriteHeat}" />
                                                             <TextBlock Text="{Binding WriteText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <Grid DockPanel.Dock="Right" Width="88" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.read}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding ReadHeat}" />
                                                             <TextBlock Text="{Binding ReadText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <Grid DockPanel.Dock="Right" Width="84" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.ram}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding RamHeat}" />
                                                             <TextBlock Text="{Binding RamText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <Grid DockPanel.Dock="Right" Width="64" Margin="2,0,0,0">
+                                                        <Grid DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.cpu}" Margin="2,0,0,0">
                                                             <Border Background="{DynamicResource StatusWarn}" Opacity="{Binding CpuHeat}" />
                                                             <TextBlock Text="{Binding CpuText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" />
                                                         </Grid>
-                                                        <TextBlock DockPanel.Dock="Right" Width="64" Text="{Binding PidText}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="2,0,10,0" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.pid}" Text="{Binding PidText}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="2,0,10,0" Typography.NumeralAlignment="Tabular" />
                                                         <Button x:Name="Chevron" DockPanel.Dock="Left" Width="22" Content="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" Padding="0"
                                                                 Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Stretch"
                                                                 Visibility="{Binding ChevronVisibility}" Click="ProcessExpand_Click" ToolTip="Show or hide its processes" AutomationProperties.Name="Show its processes" />
@@ -452,14 +520,14 @@
                                                 <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" MinHeight="28" Background="Transparent"
                                                         ContextMenuOpening="ProcessMenu_Opening" ContextMenu="{StaticResource ProcessMenu}">
                                                     <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding NetText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="56" Text="{Binding GpuText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding IoText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding WriteText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="88" Text="{Binding ReadText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="84" Text="{Binding RamText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="64" Text="{Binding CpuText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
-                                                        <TextBlock DockPanel.Dock="Right" Width="64" Text="{Binding PidText}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="2,0,10,0" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.net}" Text="{Binding NetText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.gpu}" Text="{Binding GpuText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.io}" Text="{Binding IoText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.write}" Text="{Binding WriteText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.read}" Text="{Binding ReadText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.ram}" Text="{Binding RamText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.cpu}" Text="{Binding CpuText}" TextAlignment="Right" VerticalAlignment="Center" Margin="2,0,0,0" Padding="0,0,8,0" Foreground="{DynamicResource TextSecondary}" Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock DockPanel.Dock="Right" Width="{DynamicResource Col.Proc.pid}" Text="{Binding PidText}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" Margin="2,0,10,0" Typography.NumeralAlignment="Tabular" />
                                                         <TextBlock Text="{Binding Title}" Margin="{Binding TitleMargin}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                                                     </DockPanel>
                                                 </Border>
@@ -571,9 +639,9 @@
                                 <TextBlock DockPanel.Dock="Right" Text="Changing a service needs administrator rights, which Sysoptimizer runs with." Foreground="{DynamicResource TextSecondary}" />
                                 <TextBlock x:Name="ServiceCountText" Foreground="{DynamicResource TextSecondary}" />
                             </DockPanel>
-                            <Grid DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
+                            <Grid x:Name="ServicesHeader" DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="250" /><ColumnDefinition Width="140" /><ColumnDefinition Width="56" /><ColumnDefinition Width="100" /><ColumnDefinition Width="170" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="{DynamicResource Col.Services.0}" /><ColumnDefinition Width="{DynamicResource Col.Services.1}" /><ColumnDefinition Width="{DynamicResource Col.Services.2}" /><ColumnDefinition Width="{DynamicResource Col.Services.3}" /><ColumnDefinition Width="{DynamicResource Col.Services.4}" /><ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Service" Margin="26,0,0,0" />
                                 <TextBlock Grid.Column="1" Text="Name" />
@@ -588,10 +656,10 @@
                                         <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="0,6">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="250" /><ColumnDefinition Width="140" /><ColumnDefinition Width="56" /><ColumnDefinition Width="100" /><ColumnDefinition Width="170" /><ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="{DynamicResource Col.Services.0}" /><ColumnDefinition Width="{DynamicResource Col.Services.1}" /><ColumnDefinition Width="{DynamicResource Col.Services.2}" /><ColumnDefinition Width="{DynamicResource Col.Services.3}" /><ColumnDefinition Width="{DynamicResource Col.Services.4}" /><ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="220" ToolTip="{Binding Name}" />
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                                 </CheckBox>
                                                 <TextBlock Grid.Column="1" Text="{Binding Key}" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <TextBlock Grid.Column="2" Text="{Binding PidText}" Foreground="{DynamicResource TextSecondary}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Typography.NumeralAlignment="Tabular" />
@@ -652,9 +720,9 @@
                                           ToolTip="Only the entries registered there" />
                                 <TextBox x:Name="StartupSearchBox" Style="{StaticResource SearchBox}" Width="260" HorizontalAlignment="Left" TextChanged="StartupSearch_Changed" AutomationProperties.Name="Search name, publisher or command" ToolTip="Search name, publisher or command" />
                             </DockPanel>
-                            <Grid DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
+                            <Grid x:Name="StartupHeader" DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="230" /><ColumnDefinition Width="170" /><ColumnDefinition Width="90" /><ColumnDefinition Width="190" /><ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="{DynamicResource Col.Startup.0}" /><ColumnDefinition Width="{DynamicResource Col.Startup.1}" /><ColumnDefinition Width="{DynamicResource Col.Startup.2}" /><ColumnDefinition Width="{DynamicResource Col.Startup.3}" /><ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Name" Margin="26,0,0,0" />
                                 <TextBlock Grid.Column="1" Text="Publisher" />
@@ -674,7 +742,7 @@
                                             </Border.ContextMenu>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="230" /><ColumnDefinition Width="170" /><ColumnDefinition Width="90" /><ColumnDefinition Width="190" /><ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="{DynamicResource Col.Startup.0}" /><ColumnDefinition Width="{DynamicResource Col.Startup.1}" /><ColumnDefinition Width="{DynamicResource Col.Startup.2}" /><ColumnDefinition Width="{DynamicResource Col.Startup.3}" /><ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" />
@@ -710,8 +778,8 @@
                                 <TextBlock DockPanel.Dock="Right" Text="Read every 2 seconds while this page is open." Foreground="{DynamicResource TextSecondary}" />
                                 <TextBlock x:Name="ConnectionCountText" Foreground="{DynamicResource TextSecondary}" />
                             </DockPanel>
-                            <Grid DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="140" /><ColumnDefinition Width="56" /><ColumnDefinition Width="80" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="76" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="86" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
+                            <Grid x:Name="ConnectionsHeader" DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="140" /><ColumnDefinition Width="{DynamicResource Col.Connections.1}" /><ColumnDefinition Width="{DynamicResource Col.Connections.2}" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="{DynamicResource Col.Connections.4}" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="{DynamicResource Col.Connections.6}" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
                                 <TextBlock Text="Process" />
                                 <TextBlock Grid.Column="1" Text="PID" TextAlignment="Right" Margin="0,0,12,0" />
                                 <TextBlock Grid.Column="2" Text="Protocol" />
@@ -733,7 +801,7 @@
                                                 </ContextMenu>
                                             </Border.ContextMenu>
                                             <Grid>
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="140" /><ColumnDefinition Width="56" /><ColumnDefinition Width="80" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="76" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="86" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="140" /><ColumnDefinition Width="{DynamicResource Col.Connections.1}" /><ColumnDefinition Width="{DynamicResource Col.Connections.2}" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="{DynamicResource Col.Connections.4}" /><ColumnDefinition Width="2*" MinWidth="110" /><ColumnDefinition Width="{DynamicResource Col.Connections.6}" /><ColumnDefinition Width="100" /></Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Process}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Pid}" Foreground="{DynamicResource TextSecondary}" TextAlignment="Right" Margin="0,0,12,0" />
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal">
@@ -915,8 +983,8 @@
                                                 <TextBlock x:Name="HistoryRangeTitle" Visibility="Collapsed" Text="TOP APPS IN THIS RANGE" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                             </Grid>
                                         </DockPanel>
-                                        <Grid DockPanel.Dock="Top" Margin="0,0,14,4" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextSecondary}">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="200" /><ColumnDefinition Width="96" /><ColumnDefinition Width="80" /><ColumnDefinition Width="90" /><ColumnDefinition Width="70" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                                        <Grid x:Name="HistoryAppsHeader" DockPanel.Dock="Top" Margin="0,0,14,4" TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextSecondary}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="200" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.1}" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.2}" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.3}" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.4}" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
                                             <TextBlock Text="Name" />
                                             <TextBlock x:Name="HistoryTrendHeader" Grid.Column="1" Text="Trend · CPU" />
                                             <TextBlock Grid.Column="2" Text="CPU" TextAlignment="Right" Margin="0,0,8,0" />
@@ -938,7 +1006,7 @@
                                                             </ControlTemplate>
                                                         </Button.Template>
                                                         <Grid Height="26" TextElement.FontSize="12">
-                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="200" /><ColumnDefinition Width="96" /><ColumnDefinition Width="80" /><ColumnDefinition Width="90" /><ColumnDefinition Width="70" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="200" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.1}" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.2}" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.3}" /><ColumnDefinition Width="{DynamicResource Col.HistoryApps.4}" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
                                                             <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0">
                                                                 <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}" FontSize="11" />
                                                             </TextBlock>
@@ -1244,6 +1312,74 @@
                             </ItemsControl>
 
                             <DockPanel Margin="2,8,12,8">
+                                <Button DockPanel.Dock="Right" Content="Add a sensor" Click="FanSensorAdd_Click" ToolTip="A temperature made from others, or read from a file, for curves to follow" />
+                                <TextBlock Style="{StaticResource CaseLabel}" Tag="Custom sensors" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ItemsControl x:Name="FanCustomList">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type models:CustomSensorRow}">
+                                        <Border Style="{StaticResource FanCard}" Width="460">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="7,4" Click="FanSensorDelete_Click"
+                                                            ToolTip="Delete this sensor" AutomationProperties.Name="Delete this sensor" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding LiveText}" Style="{StaticResource FanNote}" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular" />
+                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanName}" AutomationProperties.Name="Sensor name" ToolTip="Rename it" />
+                                                </DockPanel>
+                                                <ComboBox SelectedValue="{Binding Kind}" SelectedValuePath="Tag" Margin="0,8,0,0" AutomationProperties.Name="Kind of sensor">
+                                                    <ComboBoxItem Content="Offset: a temperature plus or minus some degrees" Tag="offset" />
+                                                    <ComboBoxItem Content="Time average: a temperature averaged over seconds" Tag="average" />
+                                                    <ComboBoxItem Content="Mix: temperatures combined" Tag="mix" />
+                                                    <ComboBoxItem Content="File: a number another program writes" Tag="file" />
+                                                </ComboBox>
+                                                <ComboBox x:Name="SourcePick" Margin="0,8,0,0" ItemsSource="{Binding Sensors}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding Source}"
+                                                          AutomationProperties.Name="Temperature it starts from" ToolTip="The temperature it starts from" />
+                                                <StackPanel x:Name="OffsetPanel" Orientation="Horizontal" Margin="0,8,0,0"><TextBlock Text="Plus" Style="{StaticResource FanNote}" /><TextBox Text="{Binding Offset, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Added to that temperature; below 0 takes away" /><TextBlock Text="°C" Style="{StaticResource FanNote}" /></StackPanel>
+                                                <StackPanel x:Name="AveragePanel" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed"><TextBlock Text="Over the last" Style="{StaticResource FanNote}" /><TextBox Text="{Binding Seconds, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="A short spike counts for little over a long stretch" /><TextBlock Text="seconds" Style="{StaticResource FanNote}" /></StackPanel>
+                                                <StackPanel x:Name="SensorMixPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                                                    <ComboBox SelectedValue="{Binding MixFunction}" SelectedValuePath="Tag" AutomationProperties.Name="How they're combined">
+                                                        <ComboBoxItem Content="The highest of" Tag="max" />
+                                                        <ComboBoxItem Content="The lowest of" Tag="min" />
+                                                        <ComboBoxItem Content="The average of" Tag="average" />
+                                                        <ComboBoxItem Content="The sum of" Tag="sum" />
+                                                    </ComboBox>
+                                                    <ItemsControl ItemsSource="{Binding MixChoices}" Margin="0,6,0,0">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,3" /></DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                                <StackPanel x:Name="FilePanel" Margin="0,8,0,0" Visibility="Collapsed">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Click="FanSensorBrowse_Click" />
+                                                        <TextBox Text="{Binding FilePath, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="File" ToolTip="A text file holding one number, in °C" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="Read every second: one number, with a dot for decimals." Style="{StaticResource FanNote}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Kind}" Value="average">
+                                                <Setter TargetName="OffsetPanel" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="AveragePanel" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="mix">
+                                                <Setter TargetName="OffsetPanel" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="SourcePick" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="SensorMixPanel" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="file">
+                                                <Setter TargetName="OffsetPanel" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="SourcePick" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="FilePanel" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <DockPanel Margin="2,8,12,8">
                                 <Button DockPanel.Dock="Right" Content="Add a curve" Click="FanCurveAdd_Click" />
                                 <TextBlock Style="{StaticResource CaseLabel}" Tag="Curves" Foreground="{DynamicResource TextSecondary}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
@@ -1264,6 +1400,7 @@
                                                     <ComboBoxItem Content="Linear: a straight line between two temperatures" Tag="linear" />
                                                     <ComboBoxItem Content="Trigger: one speed when idle, another under load" Tag="trigger" />
                                                     <ComboBoxItem Content="Target: holds a temperature" Tag="target" />
+                                                    <ComboBoxItem Content="Auto: finds the speed between an idle and a load temperature" Tag="auto" />
                                                     <ComboBoxItem Content="Sync: follows another fan" Tag="sync" />
                                                     <ComboBoxItem Content="Mix: other curves combined" Tag="mix" />
                                                     <ComboBoxItem Content="Flat: one speed" Tag="flat" />
@@ -1271,6 +1408,8 @@
                                                 <ComboBox x:Name="SensorPick" Margin="0,8,0,0" ItemsSource="{Binding Sensors}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding Sensor}"
                                                           AutomationProperties.Name="Temperature it follows" ToolTip="The temperature it follows" />
                                                 <local:CurveEditor x:Name="Editor" Height="190" Margin="0,10,0,0" Points="{Binding Points}" LiveTemp="{Binding LiveTemp}" LiveOutput="{Binding LiveOutput}" />
+                                                <TextBlock Style="{StaticResource FanNote}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="{Binding Visibility, ElementName=Editor}"
+                                                           Text="Double-click to add a point · right-click for Add or Remove · drag to move" />
                                                 <WrapPanel x:Name="LinearPanel" Visibility="Collapsed" Margin="0,8,0,0">
                                                     <TextBlock Text="From" Style="{StaticResource FanNote}" /><TextBox Text="{Binding LowTemp, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The temperature where it starts climbing" /><TextBlock Text="°C at" Style="{StaticResource FanNote}" /><TextBox Text="{Binding LowPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The speed up to that temperature" /><TextBlock Text="%  to" Style="{StaticResource FanNote}" />
                                                     <TextBox Text="{Binding HighTemp, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The temperature where it reaches the top speed" /><TextBlock Text="°C at" Style="{StaticResource FanNote}" /><TextBox Text="{Binding HighPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The speed from that temperature up" /><TextBlock Text="%" Style="{StaticResource FanNote}" />
@@ -1282,6 +1421,10 @@
                                                 <StackPanel x:Name="TargetPanel" Visibility="Collapsed" Margin="0,8,0,0">
                                                     <StackPanel Orientation="Horizontal"><TextBlock Text="Keep it at" Style="{StaticResource FanNote}" /><TextBox Text="{Binding TargetTemp, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The temperature to hold" /><TextBlock Text="°C, changing" Style="{StaticResource FanNote}" /><TextBox Text="{Binding TargetStep, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="How fast the speed moves while the temperature is off" /><TextBlock Text="% a second" Style="{StaticResource FanNote}" /></StackPanel>
                                                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="Between" Style="{StaticResource FanNote}" /><TextBox Text="{Binding LowPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The slowest it goes" /><TextBlock Text="% and" Style="{StaticResource FanNote}" /><TextBox Text="{Binding HighPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The fastest it goes" /><TextBlock Text="%" Style="{StaticResource FanNote}" /></StackPanel>
+                                                </StackPanel>
+                                                <StackPanel x:Name="AutoPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                                                    <StackPanel Orientation="Horizontal"><TextBlock Text="Slower under" Style="{StaticResource FanNote}" /><TextBox Text="{Binding LowTemp, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Idle: under this it slows down" /><TextBlock Text="°C, faster over" Style="{StaticResource FanNote}" /><TextBox Text="{Binding HighTemp, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Load: over this it speeds up; in between it holds" /><TextBlock Text="°C" Style="{StaticResource FanNote}" /></StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="Between" Style="{StaticResource FanNote}" /><TextBox Text="{Binding LowPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The slowest it goes" /><TextBlock Text="% and" Style="{StaticResource FanNote}" /><TextBox Text="{Binding HighPercent, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="The fastest it goes" /><TextBlock Text="%, changing" Style="{StaticResource FanNote}" /><TextBox Text="{Binding TargetStep, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="How fast the speed moves" /><TextBlock Text="% a second" Style="{StaticResource FanNote}" /></StackPanel>
                                                 </StackPanel>
                                                 <StackPanel x:Name="SyncPanel" Visibility="Collapsed" Margin="0,8,0,0">
                                                     <ComboBox ItemsSource="{Binding Fans}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectedValue="{Binding SyncControl}" AutomationProperties.Name="The fan it follows" ToolTip="The fan it follows" />
@@ -1329,6 +1472,11 @@
                                                 <Setter TargetName="ResponseBox" Property="Visibility" Value="Collapsed" />
                                                 <Setter TargetName="ResponseUnit" Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="auto">
+                                                <Setter TargetName="Editor" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="Tuning" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="AutoPanel" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="sync">
                                                 <Setter TargetName="Editor" Property="Visibility" Value="Collapsed" />
                                                 <Setter TargetName="Tuning" Property="Visibility" Value="Collapsed" />
@@ -1372,6 +1520,7 @@
                                     <WrapPanel Margin="0,8,0,0">
                                         <ComboBox x:Name="AppRuleAppCombo" Width="200" IsEditable="True" DropDownOpened="AppRuleApp_DropDownOpened"
                                                   AutomationProperties.Name="App" ToolTip="An app running now, or type its exe's name" />
+                                        <Button Content="Browse…" Margin="6,0,0,0" Click="AppRuleBrowse_Click" ToolTip="Pick a program's .exe, running or not" />
                                         <TextBlock Text="Fan profile" Style="{StaticResource FanNote}" Margin="12,0,6,0" />
                                         <ComboBox x:Name="AppRuleFanCombo" Width="150" AutomationProperties.Name="Fan profile while it runs" />
                                         <TextBlock Text="Power plan" Style="{StaticResource FanNote}" Margin="12,0,6,0" />
@@ -1752,9 +1901,9 @@
                                                  AutomationProperties.Name="Search name, folder or program" />
                                     </DockPanel>
                                     <TextBlock x:Name="TasksCountText" DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="12" Foreground="{DynamicResource TextSecondary}" Text="Right-click a task to run or delete it." />
-                                    <Grid DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
+                                    <Grid x:Name="TasksHeader" DockPanel.Dock="Top" Margin="0,0,14,6" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource TextSecondary}">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="260" /><ColumnDefinition Width="70" /><ColumnDefinition Width="80" /><ColumnDefinition Width="140" /><ColumnDefinition Width="190" /><ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="{DynamicResource Col.Tasks.0}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.1}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.2}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.3}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.4}" /><ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Name" />
                                         <TextBlock Grid.Column="1" Text="On" />
@@ -1775,7 +1924,7 @@
                                                     </Border.ContextMenu>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="260" /><ColumnDefinition Width="70" /><ColumnDefinition Width="80" /><ColumnDefinition Width="140" /><ColumnDefinition Width="190" /><ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="{DynamicResource Col.Tasks.0}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.1}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.2}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.3}" /><ColumnDefinition Width="{DynamicResource Col.Tasks.4}" /><ColumnDefinition Width="*" />
                                                         </Grid.ColumnDefinitions>
                                                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />

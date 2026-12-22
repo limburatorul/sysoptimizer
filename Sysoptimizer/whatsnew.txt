@@ -26,6 +26,13 @@
 **Classic, in 2.2.1**
 - A fourth look in Settings → Appearance: glossy blue, like PC software from 2008, with a banner over the pages and a status band whose shield turns green, yellow or red with your PC's health.
 - Switching between looks repaints every open window, What's new and the mini panel included.
+**Fans and columns, in 2.2.2**
+- Switching the fan profile no longer redraws the whole page: the fans stay put and only the curves fade out and back in.
+- **Auto**, a new kind of curve: it speeds the fans up while the temperature stays over the load you set and slows them down under the idle one.
+- **Custom sensors**: a temperature plus or minus some degrees, an average over the last seconds, the highest, lowest, average or sum of several, or a number read from a text file. Curves can follow them like any sensor.
+- A curve's graph says how to add and remove points, and its right-click menu has **Add a point here** and **Remove this point**.
+- **While an app runs** takes any program, with **Browse…**, besides the ones in the list.
+- Columns in Processes, Services, Startup, Connections, History and Tasks can be made wider or narrower by dragging the line at their edge, and keep their width.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own

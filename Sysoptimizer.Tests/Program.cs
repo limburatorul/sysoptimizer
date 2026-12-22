@@ -672,6 +672,13 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
     Check(FanMath.SpinsFrom(new[] { new[] { 0.0, 0 }, new[] { 10.0, 0 }, new[] { 20.0, 410 }, new[] { 30.0, 600 } }) == 20 && FanMath.SpinsFrom(new[] { new[] { 0.0, 0 } }) == null, "fans: calibration finds where it starts");
     Check(FanMath.Shape(10, 25, 0) == 25 && FanMath.Shape(10, 25, 15) == 0 && FanMath.Shape(40, 25, 15) == 40 && FanMath.Shape(130, 0, 0) == 100, "fans: minimum and stop");
     Check(FanMath.Trigger(false, 64, 50, 65) == false && FanMath.Trigger(false, 65, 50, 65) && FanMath.Trigger(true, 55, 50, 65) && !FanMath.Trigger(true, 50, 50, 65), "fans: a trigger switches at load, back only at idle");
+    Check(FanMath.Auto(40, 80, 60, 75, 2, 20, 100) == 42 && FanMath.Auto(40, 55, 60, 75, 2, 20, 100) == 38 && FanMath.Auto(40, 70, 60, 75, 2, 20, 100) == 40 && FanMath.Auto(99, 90, 60, 75, 5, 20, 100) == 100, "fans: auto speeds up over load, slows under idle, holds between");
+    {
+        var samples = new Queue<(DateTime, double)>(); var t0 = new DateTime(2026, 1, 1);
+        FanMath.TimeAverage(samples, t0, 40, 10); FanMath.TimeAverage(samples, t0.AddSeconds(5), 60, 10);
+        Check(FanMath.TimeAverage(samples, t0.AddSeconds(12), 80, 10) == 70, "fans: a time average keeps only its last seconds");
+    }
+    Check(FanMath.ParseReading(" 42.5\n") == 42.5 && FanMath.ParseReading("abc") == null && FanMath.ParseReading("999") == null && FanMath.Mix("sum", new[] { 30.0, 12 }) == 42, "fans: a file's reading, and a sum");
     Check(FanMath.Target(40, 70, 65, 2, 5, 20, 90) == 45 && FanMath.Target(40, 62, 65, 2, 5, 20, 90) == 35 && FanMath.Target(40, 64, 65, 2, 5, 20, 90) == 40 && FanMath.Target(88, 90, 65, 2, 5, 20, 90) == 90, "fans: a target steps toward holding its temperature, within its limits");
     var saved = new FanSettings { Enabled = true, Profiles = { new() { Name = "Quiet", Curves = { new() { Name = "CPU", Sensor = "/amdcpu/0/temperature/2" } } } }, Active = "Quiet" }.Clone();
     Check(saved.Profile.Name == "Quiet" && saved.Profile.Curves[0].Points.Count == 4 && saved.Enabled, "fans: settings survive a save and load");

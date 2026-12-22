@@ -15,8 +15,10 @@ public sealed record FanPoint(double TempC, double Percent);
 /// A curve turns temperatures into a fan speed. "graph": one sensor through points joined by straight lines.
 /// "linear": a straight line from (LowTemp, LowPercent) to (HighTemp, HighPercent). "trigger": LowPercent until the
 /// sensor reaches HighTemp, HighPercent until it falls back to LowTemp. "target": speeds up while the sensor is over
-/// TargetTemp and slows down once it's under it, between LowPercent and HighPercent. "sync": another fan's speed,
-/// plus an offset. "mix": other curves combined (the highest, lowest or average). "flat": one speed.
+/// TargetTemp and slows down once it's under it, between LowPercent and HighPercent. "auto": speeds up while the
+/// sensor is over HighTemp (load), slows down while it's under LowTemp (idle) and holds in between, so it finds the
+/// slowest speed that keeps it there. "sync": another fan's speed, plus an offset. "mix": other curves combined
+/// (the highest, lowest or average). "flat": one speed.
 /// </summary>
 public sealed class FanCurve
 {
@@ -89,6 +91,8 @@ public sealed class FanSettings
     public List<AppRule> AppRules { get; set; } = new();
     /// <summary>Each fan's measured speed at 0, 10 … 100%: [percent, RPM] pairs, by the control's identifier. The hardware's, not a profile's.</summary>
     public Dictionary<string, List<double[]>> Calibrations { get; set; } = new();
+    /// <summary>Temperatures made from others, which curves follow like any sensor. Every profile's, in order: one may use those before it.</summary>
+    public List<CustomSensor> CustomSensors { get; set; } = new();
 
     [JsonIgnore] public FanProfile Profile => Profiles.FirstOrDefault(p => p.Name == Active) ?? Profiles[0];
 
@@ -109,6 +113,25 @@ public sealed class FanSettings
     public void Save() => System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Json));
 
     public FanSettings Clone() => JsonSerializer.Deserialize<FanSettings>(JsonSerializer.Serialize(this, Json), Json)!;
+}
+
+/// <summary>
+/// A temperature made from others, as FanControl's custom sensors. "offset": Source plus Offset. "average": Source
+/// averaged over the last Seconds. "mix": Sources combined by MixFunction (max, min, average or sum). "file": a number
+/// read from FilePath each second, written there by another program. Curves pick it by Key.
+/// </summary>
+public sealed class CustomSensor
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "Custom sensor";
+    public string Kind { get; set; } = "offset";
+    public string? Source { get; set; }
+    public double Offset { get; set; }
+    public double Seconds { get; set; } = 10;
+    public List<string> Sources { get; set; } = new();
+    public string MixFunction { get; set; } = "max";
+    public string? FilePath { get; set; }
+    [JsonIgnore] public string Key => "custom/" + Id;
 }
 
 /// <summary>An app (its exe's name, without ".exe") and what it switches to; null leaves that as it is.</summary>
@@ -163,8 +186,25 @@ public static class FanMath
     {
         "min" => values.Min(),
         "average" => values.Average(),
+        "sum" => values.Sum(),
         _ => values.Max(),
     };
+
+    /// <summary>One step of an auto curve: faster over the load temperature, slower under the idle one, held in between.</summary>
+    public static double Auto(double current, double tempC, double idleC, double loadC, double step, double min, double max) =>
+        Target(current, tempC, loadC, Math.Max(0, loadC - idleC), step, min, max);
+
+    /// <summary>Adds a reading and gives the average of those in the last seconds (the newest always counts).</summary>
+    public static double TimeAverage(Queue<(DateTime At, double Value)> samples, DateTime now, double value, double seconds)
+    {
+        samples.Enqueue((now, value));
+        while (samples.Count > 1 && (now - samples.Peek().At).TotalSeconds > seconds) samples.Dequeue();
+        return samples.Average(s => s.Value);
+    }
+
+    /// <summary>A temperature written as text by another program: a number, "." for decimals; anything else isn't one.</summary>
+    public static double? ParseReading(string text) =>
+        double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v is > -50 and < 250 ? v : null;
 
     /// <summary>A fan's speed from its curve's: stopped below the stop line, never slower than its minimum while it runs.</summary>
     public static double Shape(double percent, double minPercent, double stopBelowPercent) =>
@@ -208,6 +248,7 @@ public sealed class FanService : IDisposable
     private readonly Dictionary<Guid, double> _held = new(), _output = new();
     private readonly Dictionary<string, double> _lastSet = new(), _stepped = new();
     private readonly Dictionary<string, DateTime> _kickUntil = new();
+    private readonly Dictionary<Guid, Queue<(DateTime, double)>> _averages = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> _override = new();
 
     /// <summary>Holds one fan at a speed, past its profile and every limit, while it's calibrated; null lets it go.</summary>
@@ -260,6 +301,14 @@ public sealed class FanService : IDisposable
         }
     }
 
+    /// <summary>A file another program keeps a temperature in; unreadable now (being written, gone) counts as no reading.</summary>
+    private static double? ReadFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return FanMath.ParseReading(File.ReadAllText(path)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
     private void Tick()
     {
         var now = DateTime.UtcNow;
@@ -285,6 +334,22 @@ public sealed class FanService : IDisposable
         var settings = _settings;
         var profile = settings.Profile;
         var temps = temperatures.ToDictionary(t => t.Id, t => t.Value);
+        // Custom sensors after the real ones, each in turn: one may build on those before it. A missing source leaves it out.
+        double? Read(string? id) => id != null && temps.TryGetValue(id, out var v) ? v : null;
+        foreach (var custom in settings.CustomSensors)
+        {
+            double? value = custom.Kind switch
+            {
+                "offset" => Read(custom.Source) + custom.Offset,
+                "average" => Read(custom.Source) is { } v ? FanMath.TimeAverage(_averages.TryGetValue(custom.Id, out var q) ? q : _averages[custom.Id] = new(), now, v, custom.Seconds) : null,
+                "mix" => custom.Sources.Select(Read).OfType<double>().ToList() is { Count: > 0 } values ? FanMath.Mix(custom.MixFunction, values) : null,
+                "file" => ReadFile(custom.FilePath),
+                _ => null,
+            };
+            if (value is not { } c) continue;
+            temps[custom.Key] = c;
+            temperatures.Add(new FanSensor(custom.Key, custom.Name, "Custom", c));
+        }
 
         var speeds = controls.Where(c => c.Control.Value != null).ToDictionary(c => c.Control.Identifier.ToString(), c => (double)c.Control.Value!.Value);
         // Each curve once per tick, mixes after what they mix; a loop of mixes reads as 100%.
@@ -305,6 +370,7 @@ public sealed class FanService : IDisposable
                                           _held[curve.Id] = FanMath.Hysteresis(_held.TryGetValue(curve.Id, out var lh) ? lh : null, t, curve.HysteresisC)),
                 "trigger" => FanMath.Trigger(previous == curve.HighPercent, t, curve.LowTemp, curve.HighTemp) ? curve.HighPercent : curve.LowPercent,
                 "target" => FanMath.Target(double.IsNaN(previous) ? curve.LowPercent : previous, t, curve.TargetTemp, curve.HysteresisC, curve.TargetStep * elapsed, curve.LowPercent, curve.HighPercent),
+                "auto" => FanMath.Auto(double.IsNaN(previous) ? curve.LowPercent : previous, t, curve.LowTemp, curve.HighTemp, curve.TargetStep * elapsed, curve.LowPercent, curve.HighPercent),
                 "mix" => FanMath.Mix(curve.MixFunction, curve.MixOf.Select(id => profile.Curves.FirstOrDefault(c => c.Id == id))
                                                       .Where(c => c != null).Select(c => Curve(c!, depth + 1)).ToList()),
                 _ => FanMath.Graph(curve.Points, _held[curve.Id] = FanMath.Hysteresis(_held.TryGetValue(curve.Id, out var h) ? h : null, t, curve.HysteresisC)),

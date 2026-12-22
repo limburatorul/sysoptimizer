@@ -5,8 +5,15 @@ using Sysoptimizer.Services;
 
 namespace Sysoptimizer.Models;
 
-/// <summary>A temperature a curve can go by, as the Fan Controls page lists it: "AMD Ryzen 9 5900X · Core (Tctl/Tdie)".</summary>
-public sealed record FanSensorChoice(string Id, string Label);
+/// <summary>A temperature a curve can go by, as the Fan Controls page lists it: "AMD Ryzen 9 5900X · Core (Tctl/Tdie)".
+/// Its label changes in place when a custom sensor is renamed, so the lists keep their choice.</summary>
+public sealed class FanSensorChoice(string id, string label) : INotifyPropertyChanged
+{
+    public string Id { get; } = id;
+    private string _label = label;
+    public string Label { get => _label; set { _label = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label))); } }
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
 
 public abstract class FanRowBase : INotifyPropertyChanged
 {
@@ -14,7 +21,8 @@ public abstract class FanRowBase : INotifyPropertyChanged
     public required Action Changed { get; init; }
     public event PropertyChangedEventHandler? PropertyChanged;
     protected void Raise([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-    protected void Edit(Action set, [CallerMemberName] string? name = null) { set(); Raise(name); Changed(); }
+    protected bool Frozen;
+    protected void Edit(Action set, [CallerMemberName] string? name = null) { if (Frozen) return; set(); Raise(name); Changed(); }
 }
 
 /// <summary>One fan header (or the graphics card's fan) on the Fan Controls page.</summary>
@@ -23,7 +31,18 @@ public sealed class FanControlRow : FanRowBase
     public required string Id { get; init; }
     public required string Group { get; init; }
     public required string DefaultName { get; init; }
-    public required FanAssignment Assignment { get; init; }
+    public required FanAssignment Assignment { get; set; }
+
+    /// <summary>Holds edits back while the page swaps profiles: the curves' list, emptied under the card, would write a blank choice.</summary>
+    public void Hold() => Frozen = true;
+
+    /// <summary>Shows another profile's settings for this fan, in the same card.</summary>
+    public void Use(FanAssignment assignment)
+    {
+        Assignment = assignment;
+        Frozen = false;
+        Raise(string.Empty); // every binding reads again
+    }
     public required ObservableCollection<FanCurveRow> Curves { get; init; }
 
     public string Name
@@ -113,6 +132,45 @@ public sealed class FanCurveRow : FanRowBase
         Curve.MixOf.Remove(other);
         if (on) Curve.MixOf.Add(other);
     }, nameof(MixChoices));
+}
+
+/// <summary>A custom sensor on the Fan Controls page, with its live reading.</summary>
+public sealed class CustomSensorRow : FanRowBase
+{
+    public required CustomSensor Sensor { get; init; }
+    public required ObservableCollection<FanSensorChoice> Sensors { get; init; }
+
+    public string Key => Sensor.Key;
+    public string Name { get => Sensor.Name; set => Edit(() => Sensor.Name = string.IsNullOrWhiteSpace(value) ? "Custom sensor" : value.Trim()); }
+    public string Kind { get => Sensor.Kind; set => Edit(() => Sensor.Kind = value); }
+    public string? Source { get => Sensor.Source; set => Edit(() => Sensor.Source = value); }
+    public double Offset { get => Sensor.Offset; set => Edit(() => Sensor.Offset = Math.Clamp(value, -100, 100)); }
+    public double Seconds { get => Sensor.Seconds; set => Edit(() => Sensor.Seconds = Math.Clamp(value, 1, 600)); }
+    public string MixFunction { get => Sensor.MixFunction; set => Edit(() => Sensor.MixFunction = value); }
+    public string? FilePath { get => Sensor.FilePath; set => Edit(() => Sensor.FilePath = string.IsNullOrWhiteSpace(value) ? null : value.Trim()); }
+
+    /// <summary>The other temperatures, ticked when this mix takes them in.</summary>
+    public IEnumerable<SensorMixChoice> MixChoices => Sensors.Where(s => s.Id != Key).Select(s => new SensorMixChoice(this, s)).ToList();
+    public void RefreshMixChoices() => Raise(nameof(MixChoices));
+
+    public string LiveText { get; private set; } = "";
+    public void Show(double value)
+    {
+        LiveText = double.IsNaN(value) ? "no reading" : $"{value:0.0} °C";
+        Raise(nameof(LiveText));
+    }
+
+    internal void SetMix(string id, bool on) => Edit(() =>
+    {
+        Sensor.Sources.Remove(id);
+        if (on) Sensor.Sources.Add(id);
+    }, nameof(MixChoices));
+}
+
+public sealed class SensorMixChoice(CustomSensorRow mix, FanSensorChoice other)
+{
+    public string Label => other.Label;
+    public bool IsChecked { get => mix.Sensor.Sources.Contains(other.Id); set => mix.SetMix(other.Id, value); }
 }
 
 public sealed class FanMixChoice(FanCurveRow mix, FanCurveRow other)

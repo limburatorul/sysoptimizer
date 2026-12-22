@@ -16,6 +16,7 @@ public partial class MainWindow
     private readonly ObservableCollection<FanCurveRow> _curveRows = new();
     private readonly ObservableCollection<FanSensorChoice> _fanSensors = new();
     private readonly ObservableCollection<FanControlRow> _fanChoices = new(); // for "sync" curves, hidden ones too
+    private readonly ObservableCollection<CustomSensorRow> _customRows = new();
     private bool _fanLoading;
 
     private void InitFans()
@@ -23,6 +24,9 @@ public partial class MainWindow
         FanControlsList.ItemsSource = _fanRows;
         System.Windows.Data.CollectionViewSource.GetDefaultView(_fanRows).Filter = r => FanShowHiddenBox.IsChecked == true || !((FanControlRow)r).Hidden;
         FanCurvesList.ItemsSource = _curveRows;
+        FanCustomList.ItemsSource = _customRows;
+        _fanSensors.CollectionChanged += (_, _) => { foreach (var row in _customRows) row.RefreshMixChoices(); };
+        ShowCustomSensors();
         ShowFanProfile();
         InitTrayTemp();
         ShowFanBoot();
@@ -90,22 +94,50 @@ public partial class MainWindow
         ShowFanStatus();
     }
 
-    private void ShowFanProfile()
+    private int _profileShown;
+
+    /// <summary>
+    /// Another profile on the page: the fans' cards stay and take its settings, so the page holds still; only the curves
+    /// are drawn again, faded out and back in.
+    /// </summary>
+    private async void ShowFanProfile()
     {
+        int mine = ++_profileShown;
+        bool fade = FanCurvesList.IsVisible && SystemParameters.ClientAreaAnimation;
+        if (fade)
+        {
+            await Fade(FanCurvesList, 0, 120);
+            if (mine != _profileShown) return; // another switch came meanwhile, and it draws
+        }
         _fanLoading = true;
         FanEnabledBox.IsChecked = _fanSettings.Enabled;
         FanProfileCombo.ItemsSource = _fanSettings.Profiles.Select(p => p.Name).ToList();
         FanProfileCombo.SelectedItem = _fanSettings.Profile.Name;
-        // The fans first, then their lists: a list losing its item under a live card would clear the card's choice.
-        _fanRows.Clear();
-        // Emptied before the curves are rebuilt: a "sync" list losing its fan under a live curve would clear its choice.
-        _fanChoices.Clear(); // the next reading lists the fans again, with this profile's settings
+        foreach (var row in _fanRows) row.Hold();
         _curveRows.Clear();
         foreach (var curve in _fanSettings.Profile.Curves) _curveRows.Add(CurveRow(curve));
         foreach (var row in _curveRows) row.RefreshMixChoices(_curveRows);
+        var profile = _fanSettings.Profile;
+        foreach (var row in _fanRows)
+        {
+            if (!profile.Controls.TryGetValue(row.Id, out var assignment)) profile.Controls[row.Id] = assignment = new FanAssignment();
+            row.Use(assignment);
+            row.CalibrationText = CalibrationSummary(row.Id);
+        }
+        System.Windows.Data.CollectionViewSource.GetDefaultView(_fanRows).Refresh(); // a fan hidden in one profile only
         _fanLoading = false;
         ShowFanStatus();
         ShowAppRules(); // the profiles' names, in the rules and their list
+        if (fade) FanCurvesList.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(200)));
+    }
+
+    private static Task Fade(UIElement element, double to, int ms)
+    {
+        var done = new TaskCompletionSource();
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(ms));
+        fade.Completed += (_, _) => done.TrySetResult();
+        element.BeginAnimation(OpacityProperty, fade);
+        return done.Task;
     }
 
     private FanCurveRow CurveRow(FanCurve curve) => new() { Curve = curve, Sensors = _fanSensors, Fans = _fanChoices, Changed = CurveChanged };
@@ -130,8 +162,14 @@ public partial class MainWindow
             return;
         }
         // Temperatures, for the curves' lists: added as they appear, never removed (a list shouldn't jump under the mouse).
-        foreach (var t in reading.Temperatures.Where(t => _fanSensors.All(s => s.Id != t.Id)))
-            _fanSensors.Add(new FanSensorChoice(t.Id, $"{t.Group} · {t.Name}"));
+        // A renamed custom sensor keeps its place and takes its new name.
+        foreach (var t in reading.Temperatures)
+        {
+            string label = $"{t.Group} · {t.Name}";
+            if (_fanSensors.FirstOrDefault(s => s.Id == t.Id) is not { } known) _fanSensors.Add(new FanSensorChoice(t.Id, label));
+            else if (known.Label != label) known.Label = label;
+        }
+        foreach (var row in _customRows) row.Show(reading.Temperatures.FirstOrDefault(t => t.Id == row.Key)?.Value ?? double.NaN);
 
         var profile = _fanSettings.Profile;
         foreach (var state in reading.Controls)
@@ -152,7 +190,7 @@ public partial class MainWindow
 
         var temps = reading.Temperatures.ToDictionary(t => t.Id, t => t.Value);
         foreach (var row in _curveRows)
-            row.Show(row.Kind is "graph" or "linear" or "trigger" or "target" && row.Sensor != null && temps.TryGetValue(row.Sensor, out var t) ? t : double.NaN,
+            row.Show(row.Kind is "graph" or "linear" or "trigger" or "target" or "auto" && row.Sensor != null && temps.TryGetValue(row.Sensor, out var t) ? t : double.NaN,
                      reading.Curves.TryGetValue(row.Id, out var output) ? output : double.NaN);
     }
 
@@ -258,6 +296,43 @@ public partial class MainWindow
         _fanSettings.Profile.Curves.Add(curve);
         _curveRows.Add(CurveRow(curve));
         CurveChanged();
+    }
+
+    // --- Custom sensors: temperatures made from others, every profile's ---
+
+    private void ShowCustomSensors()
+    {
+        _customRows.Clear();
+        foreach (var sensor in _fanSettings.CustomSensors) _customRows.Add(CustomRow(sensor));
+    }
+
+    private CustomSensorRow CustomRow(CustomSensor sensor) => new() { Sensor = sensor, Sensors = _fanSensors, Changed = FansChanged };
+
+    private void FanSensorAdd_Click(object sender, RoutedEventArgs e)
+    {
+        var source = _fanSensors.FirstOrDefault(s => s.Label.Contains("Tctl") || s.Label.Contains("CPU Package")) ?? _fanSensors.FirstOrDefault();
+        var sensor = new CustomSensor { Name = $"Custom sensor {_fanSettings.CustomSensors.Count + 1}", Source = source?.Id };
+        _fanSettings.CustomSensors.Add(sensor);
+        _customRows.Add(CustomRow(sensor));
+        FansChanged();
+    }
+
+    private void FanSensorDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not CustomSensorRow row) return;
+        int users = _fanSettings.Profiles.Sum(p => p.Curves.Count(c => c.Sensor == row.Key))
+                    + _fanSettings.CustomSensors.Count(c => c != row.Sensor && (c.Source == row.Key || c.Sources.Contains(row.Key)));
+        if (!Ask($"Delete \"{row.Name}\"?" + (users > 0 ? $" {users} curve{(users == 1 ? " or sensor uses" : "s or sensors use")} it: until {(users == 1 ? "it gets" : "they get")} another temperature, {(users == 1 ? "its" : "their")} fans run at 100%." : ""), "Delete")) return;
+        _fanSettings.CustomSensors.Remove(row.Sensor);
+        _customRows.Remove(row);
+        FansChanged();
+    }
+
+    private void FanSensorBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not CustomSensorRow row) return;
+        var pick = new Microsoft.Win32.OpenFileDialog { Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*", Title = "A file another program writes a temperature in" };
+        if (pick.ShowDialog(this) == true) row.FilePath = pick.FileName;
     }
 
     private void FanCurveDelete_Click(object sender, RoutedEventArgs e)
@@ -444,6 +519,61 @@ public partial class MainWindow
         _tempIcon = handle;
     }
 
+    // --- Column widths: a table's header and its rows share them as resources; a header's edge drags them ---
+
+    private const string ColumnsKey = @"Software\Sysoptimizer\Columns";
+
+    private void InitColumns()
+    {
+        using (var saved = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(ColumnsKey))
+            foreach (var name in saved?.GetValueNames() ?? [])
+                if (double.TryParse(saved!.GetValue(name) as string, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double width))
+                    SetColumnWidth(name, width);
+        // the grid tables get a grip on each sizable column's right edge; Processes has its own in its titles
+        foreach (var (header, table) in new[] { (ServicesHeader, "Services"), (StartupHeader, "Startup"), (ConnectionsHeader, "Connections"), (HistoryAppsHeader, "HistoryApps"), (TasksHeader, "Tasks") })
+            for (int i = 0; i < header.ColumnDefinitions.Count; i++)
+                if (TryFindResource($"Col.{table}.{i}") is GridLength)
+                {
+                    var grip = new System.Windows.Controls.Primitives.Thumb { Style = (Style)FindResource("ColumnGrip"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -4, 0), Tag = $"Col.{table}.{i}" };
+                    Grid.SetColumn(grip, i);
+                    header.Children.Add(grip);
+                }
+        AddHandler(System.Windows.Controls.Primitives.Thumb.DragDeltaEvent, new System.Windows.Controls.Primitives.DragDeltaEventHandler(ColumnGrip_DragDelta));
+        AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent, new System.Windows.Controls.Primitives.DragCompletedEventHandler(ColumnGrip_DragCompleted));
+    }
+
+    /// <summary>The resource a grip sizes: its own key, or for a process column title (Tag "cpu"…) Col.Proc.cpu.</summary>
+    private static string? GripKey(object source) => source is System.Windows.Controls.Primitives.Thumb { Tag: string tag } thumb && thumb.Cursor == System.Windows.Input.Cursors.SizeWE
+        ? tag.StartsWith("Col.") ? tag : "Col.Proc." + tag : null;
+
+    private double ColumnWidth(string key) => TryFindResource(key) switch { GridLength g => g.Value, double d => d, _ => double.NaN };
+
+    private void SetColumnWidth(string key, double width)
+    {
+        width = Math.Clamp(width, 32, 900);
+        switch (TryFindResource(key))
+        {
+            case GridLength: Resources[key] = new GridLength(width); break;
+            case double: Resources[key] = width; break;
+        }
+    }
+
+    private void ColumnGrip_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        if (GripKey(e.OriginalSource) is not { } key) return;
+        // a process column hangs from the right, so its grip is on the left: dragging left widens it
+        double sign = ((FrameworkElement)e.OriginalSource).HorizontalAlignment == HorizontalAlignment.Left ? -1 : 1;
+        SetColumnWidth(key, ColumnWidth(key) + sign * e.HorizontalChange);
+        e.Handled = true;
+    }
+
+    private void ColumnGrip_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (GripKey(e.OriginalSource) is not { } key) return;
+        using var saved = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(ColumnsKey);
+        saved.SetValue(key, ColumnWidth(key).ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     // --- While an app runs: its fan profile and power plan ---
 
     private const string Leave = "Leave as it is";
@@ -472,6 +602,12 @@ public partial class MainWindow
     private void AppRuleApp_DropDownOpened(object? sender, EventArgs e) =>
         AppRuleAppCombo.ItemsSource = _lastProcesses.Where(p => !IsWindowsOwn(p)).Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private void AppRuleBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        var pick = new Microsoft.Win32.OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = "The app that switches the fans and the power plan" };
+        if (pick.ShowDialog(this) == true) AppRuleAppCombo.Text = System.IO.Path.GetFileName(pick.FileName); // rules go by the exe's name
+    }
 
     private void AppRuleAdd_Click(object sender, RoutedEventArgs e)
     {
@@ -558,6 +694,7 @@ public partial class MainWindow
         imported.AppRules.RemoveAll(r => r == null || string.IsNullOrWhiteSpace(r.App));
         _fanSettings = imported;
         (_ruleApp, _ruleBeforeProfile, _ruleBeforePlan) = (null, null, null);
+        ShowCustomSensors();
         ShowFanProfile();
         FansChanged();
         _fanLoading = true;

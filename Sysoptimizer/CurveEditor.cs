@@ -9,7 +9,8 @@ namespace Sysoptimizer;
 /// <summary>
 /// A fan curve to shape by hand: temperature across (20–100 °C), speed up (0–100%). Drag a point to move it,
 /// double-click empty space to add one, right-click a point to remove it (two stay at least). Shift keeps a
-/// dragged point at its temperature, Ctrl at its speed. The dot shows where the fans are now.
+/// dragged point at its temperature, Ctrl at its speed. Right-click opens a menu: add a point there, or remove the one
+/// under the mouse (two stay at least). The dot shows where the fans are now.
 /// </summary>
 public sealed class CurveEditor : FrameworkElement
 {
@@ -33,7 +34,7 @@ public sealed class CurveEditor : FrameworkElement
     {
         Focusable = false;
         Cursor = Cursors.Cross;
-        ToolTip = "Drag a point · double-click to add one · right-click a point to remove it · Shift: keep its temperature · Ctrl: keep its speed";
+        ToolTip = "Drag a point · double-click to add one · right-click to add or remove one · Shift: keep its temperature · Ctrl: keep its speed";
     }
 
     private Rect Plot => new(PadLeft, PadTop, Math.Max(1, ActualWidth - PadLeft - PadRight), Math.Max(1, ActualHeight - PadTop - PadBottom));
@@ -116,7 +117,11 @@ public sealed class CurveEditor : FrameworkElement
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (_dragging < 0 || _dragStart is not { } start) return;
+        if (_dragging < 0 || _dragStart is not { } start)
+        {
+            Cursor = Hit(e.GetPosition(this)) >= 0 ? Cursors.Hand : Cursors.Cross; // a point says it can be taken
+            return;
+        }
         var moved = FromScreen(e.GetPosition(this));
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) moved = moved with { TempC = start.TempC };
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) moved = moved with { Percent = start.Percent };
@@ -136,11 +141,19 @@ public sealed class CurveEditor : FrameworkElement
 
     protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
     {
-        int hit = Hit(e.GetPosition(this));
-        if (hit < 0 || Points.Count <= 2) return;
-        var points = Points.OrderBy(p => p.TempC).ToList();
-        points.RemoveAt(hit);
-        Points = points;
+        var at = e.GetPosition(this);
+        int hit = Hit(at);
+        var add = new System.Windows.Controls.MenuItem { Header = "Add a point here", IsEnabled = hit < 0 };
+        add.Click += (_, _) => Points = Points.Append(FromScreen(at)).OrderBy(p => p.TempC).ToList();
+        var remove = new System.Windows.Controls.MenuItem { Header = "Remove this point", IsEnabled = hit >= 0 && Points.Count > 2,
+            ToolTip = Points.Count <= 2 ? "A curve keeps two points at least" : null };
+        remove.Click += (_, _) =>
+        {
+            var points = Points.OrderBy(p => p.TempC).ToList();
+            points.RemoveAt(hit);
+            Points = points;
+        };
+        new System.Windows.Controls.ContextMenu { Items = { add, remove }, PlacementTarget = this, IsOpen = true };
         e.Handled = true;
     }
 }
