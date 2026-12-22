@@ -31,7 +31,7 @@ public sealed class SensorService : IDisposable
         foreach (var hardware in _computer.Hardware)
         {
             if (GpuWatch.Lost(hardware.Identifier)) continue;
-            hardware.Update();
+            hardware.ReadNow();
             switch (hardware.HardwareType)
             {
                 case HardwareType.Cpu when double.IsNaN(cpu):
@@ -49,7 +49,7 @@ public sealed class SensorService : IDisposable
                     // The fan headers live on the board's Super I/O chip, a sub-device.
                     foreach (var chip in hardware.SubHardware)
                     {
-                        chip.Update();
+                        chip.ReadNow();
                         fans.AddRange(Spinning(chip).Select(f => (f.Name.Replace("#", "").Replace("  ", " "), f.Rpm)));
                     }
                     break;

@@ -54,20 +54,21 @@ public sealed class ProcessRow : INotifyPropertyChanged
         Raise(nameof(CpuHeat)); Raise(nameof(RamHeat)); Raise(nameof(ReadHeat)); Raise(nameof(WriteHeat)); Raise(nameof(IoHeat)); Raise(nameof(GpuHeat)); Raise(nameof(NetHeat));
     }
 
-    // The exe's icon and signature, filled in when AppIdentity has worked them out (null until then).
+    // The exe's icon and signature, null until AppIdentity has worked them out. Asked for by the list, so only for the
+    // rows on screen: a signature check reads the whole exe, and every running app's at once kept all cores busy.
     private AppIdentity.Info? _identity;
-    public System.Windows.Media.ImageSource? Icon => _identity?.Icon;
-    public string? Badge => _identity?.Signature switch
+    private AppIdentity.Info? Identity => _identity ??= Usage.Path is { } path
+        ? AppIdentity.Get(path, ready => { if (Usage.Path == ready) RaiseIdentity(); })
+        : null;
+    public System.Windows.Media.ImageSource? Icon => Identity?.Icon;
+    public string? Badge => Identity?.Signature switch
     {
         SignatureState.Unsigned => "Unsigned", SignatureState.Untrusted => "Bad signature", _ => null,
     };
     public System.Windows.Visibility BadgeVisibility => Badge == null ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
 
-    private void LookUpIdentity()
+    private void RaiseIdentity()
     {
-        _identity = Usage.Path is { } path
-            ? AppIdentity.Get(path, ready => { if (Usage.Path == ready) LookUpIdentity(); })
-            : null;
         Raise(nameof(Icon));
         Raise(nameof(Badge));
         Raise(nameof(BadgeVisibility));
@@ -91,7 +92,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
         if (infoChanged)
         {
             Raise(nameof(Description));
-            LookUpIdentity();
+            _identity = null;
+            RaiseIdentity();
         }
     }
 

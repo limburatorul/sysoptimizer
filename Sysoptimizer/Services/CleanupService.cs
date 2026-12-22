@@ -18,12 +18,8 @@ public static class CleanupService
     public static long GetSize(string? folder)
     {
         if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return 0;
-        long total = 0;
-        foreach (var file in EnumerateFilesSafe(folder))
-        {
-            try { total += new FileInfo(file).Length; } catch { }
-        }
-        return total;
+        // The listing already carries each file's size: asking again file by file took seconds on a full %TEMP%.
+        return new DirectoryInfo(folder).EnumerateFiles("*", Walk).Sum(f => f.Length);
     }
 
     public static (int deleted, int skipped, long freed) Clean(string? folder)

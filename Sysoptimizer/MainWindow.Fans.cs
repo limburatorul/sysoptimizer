@@ -152,7 +152,7 @@ public partial class MainWindow
     {
         ShowTrayTemp();
         bool shown = FanControlsList.IsVisible;
-        if (shown || _fanSettings.Enabled) FanControlWarning.Visibility = Process.GetProcessesByName("FanControl").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (shown) FanControlWarning.Visibility = Process.GetProcessesByName("FanControl").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!shown || _fanService?.Latest is not { } reading) return;
 
         if (reading.Error != null && reading.Controls.Count == 0)

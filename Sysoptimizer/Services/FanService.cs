@@ -261,6 +261,19 @@ public static class FanMath
         calibration.Where(p => p[1] > 100).Select(p => (double?)p[0]).Min();
 }
 
+public static class HardwareReading
+{
+    /// <summary>
+    /// Reads the hardware without keeping its past: LibreHardwareMonitor holds a day of every sensor's values, which nothing
+    /// here uses and which grew the app by tens of MB a day. Set on each read, as some sensors only appear later.
+    /// </summary>
+    public static void ReadNow(this IHardware hardware)
+    {
+        hardware.Update();
+        foreach (var sensor in hardware.Sensors) sensor.ValuesTimeWindow = TimeSpan.Zero;
+    }
+}
+
 // --- What is read, for the page ---
 
 public sealed record FanSensor(string Id, string Name, string Group, double Value);
@@ -349,7 +362,7 @@ public sealed class FanService : IDisposable
         var controls = new List<(ISensor Control, ISensor? Fan, string Group)>();
         void Walk(IHardware hardware, string group)
         {
-            hardware.Update();
+            hardware.ReadNow();
             foreach (var s in hardware.Sensors)
             {
                 if (s.SensorType == SensorType.Temperature && s.Value is { } t && t > 0 && t < 150 && !s.Name.Contains("Warning") && !s.Name.Contains("Critical"))

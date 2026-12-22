@@ -37,6 +37,10 @@
 - When Sysoptimizer closes, the motherboard's fans go back to the motherboard. They could be left at their last speed.
 - Updating the graphics driver no longer crashes Sysoptimizer: it stops reading the card while the driver changes, and starts again by itself a minute after the card is back. Meanwhile the curves that follow the card run at 100%.
 - A custom sensor can start from one made after it, and no longer from itself; a deleted one leaves the lists at once. A file not written for a minute counts as no reading, so its fans run at 100% instead of following an old number.
+**Lighter, in 2.2.4**
+- Opening Sysoptimizer takes about half the processor time: it checks the signatures of the apps on screen, and the rest as you scroll, and it measures the temporary files faster.
+- The sensors no longer keep a day of readings that nothing used, which added to its memory for as long as it ran.
+- It no longer looks for FanControl every second while Fan Controls is closed.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own
