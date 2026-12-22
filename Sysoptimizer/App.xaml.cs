@@ -24,7 +24,12 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (e.Args.Length == 2 && e.Args[0] == BackgroundMode.FansArgument) { RunFansOnly(e.Args[1]); return; }
+        // Started again by the copy before (Restart): it has to be gone first.
+        if (e.Args.Length >= 2 && e.Args[^2] == AfterArgument && int.TryParse(e.Args[^1], out int before))
+            try { using var old = System.Diagnostics.Process.GetProcessById(before); old.WaitForExit(20_000); }
+            catch (ArgumentException) { } // gone already
+
+        if (e.Args.Length >= 2 && e.Args[0] == BackgroundMode.FansArgument) { RunFansOnly(e.Args[1]); return; }
 
         // One instance only: a second recorder would write every sample into the history twice. A second
         // launch instead asks the running one (often hidden in the tray) to show itself, then exits.
@@ -51,6 +56,7 @@ public partial class App : System.Windows.Application
 
         // Written down, not handled: what broke and where, for this PC's log file and a watching PC.
         AppLog.Write($"Sysoptimizer {Updater.Current} started");
+        GpuWatch.Start(() => Dispatcher.Invoke(() => Restart(MainWindow?.IsVisible == true ? [] : [BackgroundMode.TrayArgument])));
         DispatcherUnhandledException += (_, args) => AppLog.Write($"Crash: {args.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, args) => AppLog.Write($"Crash: {args.ExceptionObject}");
         TaskScheduler.UnobservedTaskException += (_, args) => AppLog.Write($"Error in background work: {args.Exception}");
@@ -87,6 +93,16 @@ public partial class App : System.Windows.Application
         Exit += (_, _) => ShareGames();
     }
 
+    private const string AfterArgument = "--after";
+
+    /// <summary>Starts Sysoptimizer again and closes this copy: the graphics driver was replaced under it (GpuWatch).</summary>
+    private void Restart(string[] args)
+    {
+        AppLog.Write("Starting again with the new graphics driver");
+        System.Diagnostics.Process.Start(Environment.ProcessPath!, [.. args, AfterArgument, Environment.ProcessId.ToString()])?.Dispose();
+        Shutdown();
+    }
+
     /// <summary>
     /// The boot task's Sysoptimizer (BackgroundMode.RegisterFans): no window, only the fans, from Windows' start. While the
     /// signed-in app runs it lets go and the app drives them; when the app is gone (signed out, closed) it takes them
@@ -100,6 +116,7 @@ public partial class App : System.Windows.Application
         HistoryStore.Folder = Path.Combine(data, "history"); // where FanSettings.File looks
         AppLog.File = Path.Combine(data, "sysoptimizer-fans.log");
         AppLog.Write($"Sysoptimizer {Updater.Current}: fans from Windows' start");
+        GpuWatch.Start(() => Dispatcher.Invoke(() => Restart([BackgroundMode.FansArgument, fansFile])));
         new Thread(() =>
         {
             FanService? fans = null;

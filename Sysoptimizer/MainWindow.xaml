@@ -1333,7 +1333,7 @@
                                                     <ComboBoxItem Content="Mix: temperatures combined" Tag="mix" />
                                                     <ComboBoxItem Content="File: a number another program writes" Tag="file" />
                                                 </ComboBox>
-                                                <ComboBox x:Name="SourcePick" Margin="0,8,0,0" ItemsSource="{Binding Sensors}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding Source}"
+                                                <ComboBox x:Name="SourcePick" Margin="0,8,0,0" ItemsSource="{Binding Sources}" IsSynchronizedWithCurrentItem="False" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding Source}"
                                                           AutomationProperties.Name="Temperature it starts from" ToolTip="The temperature it starts from" />
                                                 <StackPanel x:Name="OffsetPanel" Orientation="Horizontal" Margin="0,8,0,0"><TextBlock Text="Plus" Style="{StaticResource FanNote}" /><TextBox Text="{Binding Offset, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="Added to that temperature; below 0 takes away" /><TextBlock Text="°C" Style="{StaticResource FanNote}" /></StackPanel>
                                                 <StackPanel x:Name="AveragePanel" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed"><TextBlock Text="Over the last" Style="{StaticResource FanNote}" /><TextBox Text="{Binding Seconds, UpdateSourceTrigger=LostFocus}" Style="{StaticResource FanNumber}" ToolTip="A short spike counts for little over a long stretch" /><TextBlock Text="seconds" Style="{StaticResource FanNote}" /></StackPanel>
@@ -1355,7 +1355,7 @@
                                                         <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Click="FanSensorBrowse_Click" />
                                                         <TextBox Text="{Binding FilePath, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="File" ToolTip="A text file holding one number, in °C" />
                                                     </DockPanel>
-                                                    <TextBlock Text="Read every second: one number, with a dot for decimals." Style="{StaticResource FanNote}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                    <TextBlock Text="Read every second: one number, with a dot for decimals. Not written for a minute, it counts as no reading, and its fans run at 100%." Style="{StaticResource FanNote}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </StackPanel>
                                         </Border>

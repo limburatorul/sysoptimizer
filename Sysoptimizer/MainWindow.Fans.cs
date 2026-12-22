@@ -165,6 +165,7 @@ public partial class MainWindow
         // A renamed custom sensor keeps its place and takes its new name.
         foreach (var t in reading.Temperatures)
         {
+            if (t.Id.StartsWith(CustomSensor.Prefix) && _customRows.All(r => r.Key != t.Id)) continue; // just deleted; the next reading is without it
             string label = $"{t.Group} · {t.Name}";
             if (_fanSensors.FirstOrDefault(s => s.Id == t.Id) is not { } known) _fanSensors.Add(new FanSensorChoice(t.Id, label));
             else if (known.Label != label) known.Label = label;
@@ -304,6 +305,13 @@ public partial class MainWindow
     {
         _customRows.Clear();
         foreach (var sensor in _fanSettings.CustomSensors) _customRows.Add(CustomRow(sensor));
+        DropDeletedSensors();
+    }
+
+    /// <summary>A deleted custom sensor leaves the lists; a curve that followed it is left without a choice.</summary>
+    private void DropDeletedSensors()
+    {
+        foreach (var gone in _fanSensors.Where(s => s.Id.StartsWith(CustomSensor.Prefix) && _customRows.All(r => r.Key != s.Id)).ToList()) _fanSensors.Remove(gone);
     }
 
     private CustomSensorRow CustomRow(CustomSensor sensor) => new() { Sensor = sensor, Sensors = _fanSensors, Changed = FansChanged };
@@ -325,6 +333,7 @@ public partial class MainWindow
         if (!Ask($"Delete \"{row.Name}\"?" + (users > 0 ? $" {users} curve{(users == 1 ? " or sensor uses" : "s or sensors use")} it: until {(users == 1 ? "it gets" : "they get")} another temperature, {(users == 1 ? "its" : "their")} fans run at 100%." : ""), "Delete")) return;
         _fanSettings.CustomSensors.Remove(row.Sensor);
         _customRows.Remove(row);
+        DropDeletedSensors();
         FansChanged();
     }
 

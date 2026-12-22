@@ -42,7 +42,16 @@ public partial class MainWindow : Window
         InitializeComponent();
         AboutVersionText.Text = $"Version {Updater.Current}";
         SourceInitialized += (_, _) => { WindowGlass.EnableMica(this); RegisterShowHotKey(); };
-        Closed += (_, _) => { _resourceMonitor?.Dispose(); ThemeManager.ThemeChanged -= OnThemeChanged; _updateTimer.Stop(); };
+        Closed += (_, _) =>
+        {
+            // The fans go back to the board before any sensors close: LibreHardwareMonitor's lock on the fan chip is shared,
+            // closing one session closes it for all, and a hand-back without it does nothing and says nothing.
+            _resourceMonitor?.Stop();
+            _fanService?.Dispose();
+            _resourceMonitor?.Dispose();
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            _updateTimer.Stop();
+        };
         ThemeManager.ThemeChanged += OnThemeChanged;
         foreach (var choice in AppearancePanel.Children.OfType<System.Windows.Controls.RadioButton>())
             choice.IsChecked = (string)choice.Tag == ThemeManager.Appearance;

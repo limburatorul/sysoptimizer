@@ -679,6 +679,31 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
         Check(FanMath.TimeAverage(samples, t0.AddSeconds(12), 80, 10) == 70, "fans: a time average keeps only its last seconds");
     }
     Check(FanMath.ParseReading(" 42.5\n") == 42.5 && FanMath.ParseReading("abc") == null && FanMath.ParseReading("999") == null && FanMath.Mix("sum", new[] { 30.0, 12 }) == 42, "fans: a file's reading, and a sum");
+    {
+        // B is made from A, and A comes after it; C and D go round in a loop; E starts from itself
+        CustomSensor a = new() { Source = "cpu", Offset = 5 }, b = new(), c = new(), d = new(), e = new(), m = new() { Kind = "mix", MixFunction = "sum" };
+        (b.Source, b.Offset, c.Source, d.Source, e.Source, m.Sources) = (a.Key, 10, d.Key, c.Key, e.Key, new() { a.Key, b.Key, "missing" });
+        var temps = new Dictionary<string, double> { ["cpu"] = 50 };
+        FanMath.AddCustom(new[] { m, b, a, c, d, e }, temps, (_, v) => v, _ => null);
+        Check(temps[a.Key] == 55 && temps[b.Key] == 65 && temps[m.Key] == 120, "fans: a custom sensor can use one listed after it");
+        Check(!temps.ContainsKey(c.Key) && !temps.ContainsKey(d.Key) && !temps.ContainsKey(e.Key), "fans: custom sensors in a loop give no reading");
+        string file = Path.Combine(folder, "temp.txt");
+        File.WriteAllText(file, "41.5");
+        Check(FanMath.ReadFile(file, DateTime.UtcNow) == 41.5 && FanMath.ReadFile(file, DateTime.UtcNow.AddSeconds(90)) == null && FanMath.ReadFile(file + "x", DateTime.UtcNow) == null, "fans: a file not written for a minute is no reading");
+    }
+    {
+        int back = 0;
+        GpuWatch.Start(() => Interlocked.Increment(ref back)); // registers with Windows for real; the events below are made up
+        GpuWatch.On(1, @"\\?\ROOT#BasicDisplay#0000#{x}", 50);
+        GpuWatch.On(0, @"\\?\PCI#VEN_1002#{x}", 50);
+        Check(!GpuWatch.Gone, "gpu: a virtual display leaving, or a card arriving, changes nothing");
+        GpuWatch.On(1, @"\\?\PCI#VEN_1002#{x}", 50);
+        Check(GpuWatch.Gone && GpuWatch.Lost(new LibreHardwareMonitor.Hardware.Identifier("gpu-amd", "0")) && !GpuWatch.Lost(new LibreHardwareMonitor.Hardware.Identifier("lpc", "nct6798d")), "gpu: once the card leaves it isn't read, the board still is");
+        GpuWatch.On(0, @"\\?\PCI#VEN_1002#{x}", 50); GpuWatch.On(1, @"\\?\PCI#VEN_1002#{x}", 50); GpuWatch.On(0, @"\\?\PCI#VEN_1002#{x}", 50);
+        Thread.Sleep(400);
+        Check(back == 1, "gpu: back after several changes, it starts again once");
+        Check(!File.Exists(AppLog.File) || !File.ReadAllText(AppLog.File).Contains("won't be noticed"), "gpu: Windows accepts the registration");
+    }
     Check(FanMath.Target(40, 70, 65, 2, 5, 20, 90) == 45 && FanMath.Target(40, 62, 65, 2, 5, 20, 90) == 35 && FanMath.Target(40, 64, 65, 2, 5, 20, 90) == 40 && FanMath.Target(88, 90, 65, 2, 5, 20, 90) == 90, "fans: a target steps toward holding its temperature, within its limits");
     var saved = new FanSettings { Enabled = true, Profiles = { new() { Name = "Quiet", Curves = { new() { Name = "CPU", Sensor = "/amdcpu/0/temperature/2" } } } }, Active = "Quiet" }.Clone();
     Check(saved.Profile.Name == "Quiet" && saved.Profile.Curves[0].Points.Count == 4 && saved.Enabled, "fans: settings survive a save and load");

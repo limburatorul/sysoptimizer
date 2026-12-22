@@ -144,6 +144,9 @@ public sealed class CustomSensorRow : FanRowBase
     public string Name { get => Sensor.Name; set => Edit(() => Sensor.Name = string.IsNullOrWhiteSpace(value) ? "Custom sensor" : value.Trim()); }
     public string Kind { get => Sensor.Kind; set => Edit(() => Sensor.Kind = value); }
     public string? Source { get => Sensor.Source; set => Edit(() => Sensor.Source = value); }
+    /// <summary>The temperatures it can start from: any but itself.</summary>
+    public ICollectionView Sources => _sources ??= new System.Windows.Data.ListCollectionView(Sensors) { Filter = s => ((FanSensorChoice)s).Id != Key };
+    private ICollectionView? _sources;
     public double Offset { get => Sensor.Offset; set => Edit(() => Sensor.Offset = Math.Clamp(value, -100, 100)); }
     public double Seconds { get => Sensor.Seconds; set => Edit(() => Sensor.Seconds = Math.Clamp(value, 1, 600)); }
     public string MixFunction { get => Sensor.MixFunction; set => Edit(() => Sensor.MixFunction = value); }

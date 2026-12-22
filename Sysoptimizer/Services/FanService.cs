@@ -91,7 +91,7 @@ public sealed class FanSettings
     public List<AppRule> AppRules { get; set; } = new();
     /// <summary>Each fan's measured speed at 0, 10 … 100%: [percent, RPM] pairs, by the control's identifier. The hardware's, not a profile's.</summary>
     public Dictionary<string, List<double[]>> Calibrations { get; set; } = new();
-    /// <summary>Temperatures made from others, which curves follow like any sensor. Every profile's, in order: one may use those before it.</summary>
+    /// <summary>Temperatures made from others, which curves follow like any sensor. Every profile's; one may use another.</summary>
     public List<CustomSensor> CustomSensors { get; set; } = new();
 
     [JsonIgnore] public FanProfile Profile => Profiles.FirstOrDefault(p => p.Name == Active) ?? Profiles[0];
@@ -122,6 +122,7 @@ public sealed class FanSettings
 /// </summary>
 public sealed class CustomSensor
 {
+    public const string Prefix = "custom/";
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "Custom sensor";
     public string Kind { get; set; } = "offset";
@@ -131,7 +132,7 @@ public sealed class CustomSensor
     public List<string> Sources { get; set; } = new();
     public string MixFunction { get; set; } = "max";
     public string? FilePath { get; set; }
-    [JsonIgnore] public string Key => "custom/" + Id;
+    [JsonIgnore] public string Key => Prefix + Id;
 }
 
 /// <summary>An app (its exe's name, without ".exe") and what it switches to; null leaves that as it is.</summary>
@@ -205,6 +206,43 @@ public static class FanMath
     /// <summary>A temperature written as text by another program: a number, "." for decimals; anything else isn't one.</summary>
     public static double? ParseReading(string text) =>
         double.TryParse(text.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v is > -50 and < 250 ? v : null;
+
+    /// <summary>
+    /// A file another program keeps a temperature in. Unreadable now (being written, gone) counts as no reading, and so does
+    /// one not written for a minute: its program has stopped, and the fans would follow its last number forever.
+    /// </summary>
+    public static double? ReadFile(string? path, DateTime nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return nowUtc - File.GetLastWriteTimeUtc(path) > TimeSpan.FromMinutes(1) ? null : ParseReading(File.ReadAllText(path)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+    }
+
+    /// <summary>
+    /// Works the custom sensors out and adds their readings to the temperatures, whatever their order: one that uses another
+    /// has that one worked out first. A missing source, or a loop of them, leaves a sensor out.
+    /// </summary>
+    public static void AddCustom(IReadOnlyList<CustomSensor> sensors, Dictionary<string, double> temps, Func<CustomSensor, double, double> average, Func<string?, double?> file)
+    {
+        var waiting = sensors.DistinctBy(s => s.Key).ToDictionary(s => s.Key);
+        double? Read(string? id)
+        {
+            if (id == null) return null;
+            if (temps.TryGetValue(id, out var known)) return known;
+            if (!waiting.Remove(id, out var custom)) return null; // gone, or being worked out already: a loop
+            double? value = custom.Kind switch
+            {
+                "offset" => Read(custom.Source) + custom.Offset,
+                "average" => Read(custom.Source) is { } v ? average(custom, v) : null,
+                "mix" => custom.Sources.Select(Read).OfType<double>().ToList() is { Count: > 0 } values ? Mix(custom.MixFunction, values) : null,
+                "file" => file(custom.FilePath),
+                _ => null,
+            };
+            if (value is { } c) temps[id] = c;
+            return value;
+        }
+        foreach (var sensor in sensors) Read(sensor.Key);
+    }
 
     /// <summary>A fan's speed from its curve's: stopped below the stop line, never slower than its minimum while it runs.</summary>
     public static double Shape(double percent, double minPercent, double stopBelowPercent) =>
@@ -301,14 +339,6 @@ public sealed class FanService : IDisposable
         }
     }
 
-    /// <summary>A file another program keeps a temperature in; unreadable now (being written, gone) counts as no reading.</summary>
-    private static double? ReadFile(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return null;
-        try { return FanMath.ParseReading(File.ReadAllText(path)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
-    }
-
     private void Tick()
     {
         var now = DateTime.UtcNow;
@@ -329,27 +359,17 @@ public sealed class FanService : IDisposable
             }
             foreach (var sub in hardware.SubHardware) Walk(sub, hardware.HardwareType == HardwareType.Motherboard ? hardware.Name : group);
         }
-        foreach (var hardware in _computer.Hardware) Walk(hardware, hardware.Name);
+        // A card whose driver has changed isn't touched again: its temperature is missing, so the curves on it give 100%.
+        foreach (var hardware in _computer.Hardware) if (!GpuWatch.Lost(hardware.Identifier)) Walk(hardware, hardware.Name);
 
         var settings = _settings;
         var profile = settings.Profile;
         var temps = temperatures.ToDictionary(t => t.Id, t => t.Value);
-        // Custom sensors after the real ones, each in turn: one may build on those before it. A missing source leaves it out.
-        double? Read(string? id) => id != null && temps.TryGetValue(id, out var v) ? v : null;
+        FanMath.AddCustom(settings.CustomSensors, temps,
+            (custom, value) => FanMath.TimeAverage(_averages.TryGetValue(custom.Id, out var q) ? q : _averages[custom.Id] = new(), now, value, custom.Seconds),
+            path => FanMath.ReadFile(path, now));
         foreach (var custom in settings.CustomSensors)
-        {
-            double? value = custom.Kind switch
-            {
-                "offset" => Read(custom.Source) + custom.Offset,
-                "average" => Read(custom.Source) is { } v ? FanMath.TimeAverage(_averages.TryGetValue(custom.Id, out var q) ? q : _averages[custom.Id] = new(), now, v, custom.Seconds) : null,
-                "mix" => custom.Sources.Select(Read).OfType<double>().ToList() is { Count: > 0 } values ? FanMath.Mix(custom.MixFunction, values) : null,
-                "file" => ReadFile(custom.FilePath),
-                _ => null,
-            };
-            if (value is not { } c) continue;
-            temps[custom.Key] = c;
-            temperatures.Add(new FanSensor(custom.Key, custom.Name, "Custom", c));
-        }
+            if (temps.TryGetValue(custom.Key, out var c)) temperatures.Add(new FanSensor(custom.Key, custom.Name, "Custom", c));
 
         var speeds = controls.Where(c => c.Control.Value != null).ToDictionary(c => c.Control.Identifier.ToString(), c => (double)c.Control.Value!.Value);
         // Each curve once per tick, mixes after what they mix; a loop of mixes reads as 100%.
@@ -440,7 +460,7 @@ public sealed class FanService : IDisposable
     /// <summary>Every control Sysoptimizer set goes back to the board's and the card's own control.</summary>
     private void HandBack()
     {
-        foreach (var control in _driven)
+        foreach (var control in _driven.Where(c => !GpuWatch.Lost(c.Identifier))) // a lost card's own curve comes back from AmdFan's file, on the next start
             try { if (ByAdlx(control)) _amd!.HandBack(); else control.Control?.SetDefault(); }
             catch (Exception ex) { AppLog.Write($"Fans: couldn't hand {control.Name} back — {ex.Message}"); }
         _driven.Clear();
@@ -454,10 +474,67 @@ public sealed class FanService : IDisposable
             if (_stop) return; // the window's Closed and the app's Exit both end it
             _stop = true;
             HandBack();
+            if (GpuWatch.Gone) return; // closing calls the old driver's library too; the process is about to end
             _amd?.Dispose();
             _computer.Close();
         }
     }
+}
+
+/// <summary>
+/// Notices the graphics driver being replaced: Windows takes the card away and brings it back. A driver's library called
+/// after that reads memory that isn't there any more, which ends the process and can't be caught (AMD's, 19 November and
+/// 17 December 2026, both while its driver was installing). So from then on nothing here calls it, and once the card
+/// has been back for a minute, Sysoptimizer starts again with the new driver.
+/// </summary>
+internal static unsafe class GpuWatch
+{
+    private static readonly Guid DisplayAdapters = new("5b45201d-f2f2-4f3b-85bb-30ff1f953599"); // GUID_DEVINTERFACE_DISPLAY_ADAPTER
+    private static volatile bool _gone;
+    private static int _change;
+    private static Action? _back;
+
+    /// <summary>A graphics card left since Sysoptimizer started: its libraries must not be called again.</summary>
+    public static bool Gone => _gone;
+
+    /// <summary>True for a graphics card's hardware, sensor or control once a card has left.</summary>
+    public static bool Lost(Identifier id) => _gone && id.ToString().StartsWith("/gpu");
+
+    /// <param name="back">Called once, on a background thread, when the card has been back for a minute.</param>
+    public static void Start(Action back)
+    {
+        _back = back;
+        byte* filter = stackalloc byte[416]; // CM_NOTIFY_FILTER: size, flags, type (0: a device interface), reserved, the interface's class
+        new Span<byte>(filter, 416).Clear();
+        *(int*)filter = 416;
+        *(Guid*)(filter + 16) = DisplayAdapters;
+        int error = CM_Register_Notification(filter, 0, &Changed, out _); // for the process' whole life
+        if (error != 0) AppLog.Write($"Graphics driver changes won't be noticed (error {error})");
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
+    private static int Changed(nint notification, nint context, int action, byte* data, int size)
+    {
+        // CM_NOTIFY_EVENT_DATA: type, reserved, the class, then the device's path. Virtual displays (remote desktops) come and go: only real cards count.
+        On(action, new string((char*)(data + 24)));
+        return 0;
+    }
+
+    /// <summary>Action 0: a card arrived; 1: it left.</summary>
+    internal static void On(int action, string device, int settleMs = 60_000)
+    {
+        if (action is not (0 or 1) || !device.Contains("PCI#", StringComparison.OrdinalIgnoreCase)) return;
+        if (action == 1 && !_gone)
+        {
+            _gone = true;
+            Task.Run(() => AppLog.Write("The graphics card left (its driver is changing?): not reading it until Sysoptimizer starts again"));
+        }
+        int change = Interlocked.Increment(ref _change); // an installer may do this more than once: the last one counts
+        if (action == 0 && _gone) Task.Delay(settleMs).ContinueWith(_ => { if (change == Volatile.Read(ref _change)) _back?.Invoke(); });
+    }
+
+    [DllImport("cfgmgr32.dll")]
+    private static extern int CM_Register_Notification(byte* filter, nint context, delegate* unmanaged[Stdcall]<nint, nint, int, byte*, int, int> callback, out nint notification);
 }
 
 /// <summary>

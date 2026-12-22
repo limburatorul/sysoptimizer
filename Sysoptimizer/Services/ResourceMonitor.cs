@@ -411,10 +411,16 @@ public sealed class ResourceMonitor : IDisposable
         return cores.ToList();
     }
 
-    public void Dispose()
+    /// <summary>Ends the sampling, with the sensors still open: see MainWindow's Closed.</summary>
+    public void Stop()
     {
         _stop.Cancel();
         _thread?.Join(TimeSpan.FromSeconds(3)); // it may be inside the sensor library; it's a background thread either way
+    }
+
+    public void Dispose()
+    {
+        Stop();
         NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
         if (_thread is { IsAlive: true }) return; // still reading: leave the handles to the process' exit rather than pull them from under it

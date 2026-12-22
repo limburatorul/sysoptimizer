@@ -30,6 +30,7 @@ public sealed class SensorService : IDisposable
         var fans = new List<(string, double)>();
         foreach (var hardware in _computer.Hardware)
         {
+            if (GpuWatch.Lost(hardware.Identifier)) continue;
             hardware.Update();
             switch (hardware.HardwareType)
             {
@@ -76,5 +77,5 @@ public sealed class SensorService : IDisposable
         return type == SensorType.Temperature && sensors.Count > 0 ? sensors[0].Value!.Value : double.NaN;
     }
 
-    public void Dispose() => _computer.Close();
+    public void Dispose() { if (!GpuWatch.Gone) _computer.Close(); } // closing calls the graphics driver's library too
 }
