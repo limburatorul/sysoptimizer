@@ -12,6 +12,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+# Signs with the studio's certificate; a checkout without the tools folder beside it builds unsigned.
+$sign = "$(Split-Path (Split-Path $root))\tools\sign.ps1"; if (Test-Path $sign) { . $sign } else { $innoSign = @(); function Set-Signature { } }
 $project = Join-Path $root 'Sysoptimizer.csproj'
 $publishDir = Join-Path $root 'dist\app'
 
@@ -32,6 +34,7 @@ dotnet publish $mcpProject -c Release -r win-x64 --self-contained true -o $publi
     -p:PublishSingleFile=true -p:PublishTrimmed=true "-p:Version=$version" --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw "MCP publish failed" }
 Get-ChildItem $publishDir -Filter *.pdb | Remove-Item
+Set-Signature "$publishDir\*sysoptimizer*"
 
 $size = (Get-ChildItem $publishDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
 Write-Host ("  published: {0:N0} MB in dist\app" -f $size) -ForegroundColor DarkGray
@@ -45,7 +48,7 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "ISCC.exe not found - install Inno Setup 6" }
 
-& $iscc "/DAppVersion=$version" (Join-Path $root 'installer\Sysoptimizer.iss') /Q
+& $iscc @innoSign "/DAppVersion=$version" (Join-Path $root 'installer\Sysoptimizer.iss') /Q
 if ($LASTEXITCODE -ne 0) { throw "installer failed" }
 
 $setup = Join-Path $root "dist\Sysoptimizer-$version-setup.exe"
