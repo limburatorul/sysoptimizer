@@ -41,7 +41,7 @@ public partial class UpdateDialog : Window
             var progress = new Progress<double>(p => { Progress.Value = p; Status.Text = $"Downloading... {p * 100:0}%"; });
             var installer = await Updater.Download(_release, progress, _cancel.Token);
             Status.Text = "Installing — Sysoptimizer will restart.";
-            Updater.InstallAndRestart(_release, installer);
+            Updater.InstallAndRestart(_release, installer, Owner.IsVisible);
             System.Windows.Application.Current.Shutdown(); // the installer replaces our files; nothing of ours may stay
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)

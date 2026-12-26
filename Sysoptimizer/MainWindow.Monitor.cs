@@ -1072,7 +1072,7 @@ public partial class MainWindow
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
-        if (wasHidden) _ = CheckForUpdate(manual: false);
+        if (wasHidden) { _ = CheckForUpdate(manual: false); WhatsNewWindow.OpenOnceAfterUpdate(); }
     }
 
     private void ExitApp()

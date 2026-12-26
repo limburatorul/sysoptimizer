@@ -279,7 +279,7 @@ public partial class MainWindow : Window
         if (Updater.Waiting is not { } release) return;
         try
         {
-            Updater.InstallAndRestart(release, Updater.FileFor(release));
+            Updater.InstallAndRestart(release, Updater.FileFor(release), IsVisible);
             System.Windows.Application.Current.Shutdown(); // the installer replaces our files; nothing of ours may stay
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)

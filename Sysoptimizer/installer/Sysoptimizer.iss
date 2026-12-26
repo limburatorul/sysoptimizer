@@ -73,7 +73,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; Windows refuses an exe that requires admin from there (CreateProcess error 740).
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runascurrentuser
 ; A self-update runs silently, and the app's updater no longer starts the app itself (it can't know the folder): this does.
-Filename: "{app}\{#AppExe}"; Flags: nowait runascurrentuser; Check: RestartAfterUpdate
+Filename: "{app}\{#AppExe}"; Flags: nowait runascurrentuser; Check: ComesBackOpen
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait runascurrentuser; Check: ComesBackInTray
+; Left closed: Setup also stopped the copy that keeps the fans on their curves without the app. No such task, nothing happens.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""{#AppName} fans"""; Flags: runhidden; Check: StaysClosed
 
 [UninstallDelete]
 ; The recorded resource history, the log and the rest of the app's data (in ProgramData before 1.20, if it never moved),
@@ -86,6 +89,75 @@ Type: files; Name: "{app}\sysoptimizer-mcp.exe.old*"
 [Code]
 var
   LegacyHandover: Boolean;
+
+{ How the app was before Setup closed it, so that a silent install (the app's own update, or Launchpad's) leaves it the same way:
+  its window open, only in the tray, or closed. The --fans process runs in Windows' own session and has no windows here. }
+function FindWindowExW(Parent, After: HWND; ClassName, Title: Cardinal): HWND; external 'FindWindowExW@user32.dll stdcall';
+function IsWindowVisible(Wnd: HWND): BOOL; external 'IsWindowVisible@user32.dll stdcall';
+function GetWindowLongW(Wnd: HWND; Index: Integer): Longint; external 'GetWindowLongW@user32.dll stdcall';
+function GetWindowThreadProcessId(Wnd: HWND; var ProcessId: Cardinal): Cardinal; external 'GetWindowThreadProcessId@user32.dll stdcall';
+function OpenProcess(Access: Cardinal; Inherit: BOOL; ProcessId: Cardinal): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function QueryFullProcessImageNameW(Process: THandle; Flags: Cardinal; Name: String; var Size: Cardinal): BOOL; external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+function GetWindowTextW(Wnd: HWND; Text: String; Count: Integer): Integer; external 'GetWindowTextW@user32.dll stdcall';
+
+var
+  WasRunning, WasOpen: Boolean;
+
+procedure NoteWindows(Exe: String);
+var
+  Wnd: HWND;
+  ProcessId, Size: Cardinal;
+  Process: THandle;
+  Name, Title: String;
+begin
+  Wnd := FindWindowExW(0, 0, 0, 0);
+  while Wnd <> 0 do
+  begin
+    ProcessId := 0;
+    GetWindowThreadProcessId(Wnd, ProcessId);
+    Process := OpenProcess($1000, False, ProcessId);  { PROCESS_QUERY_LIMITED_INFORMATION }
+    if Process <> 0 then
+    begin
+      Size := 1024;
+      Name := StringOfChar(' ', Size);
+      if QueryFullProcessImageNameW(Process, 0, Name, Size) then if CompareText(ExtractFileName(Copy(Name, 1, Size)), Exe) = 0 then
+      begin
+        WasRunning := True;
+        { the main window, on the screen or minimized: "Sysoptimizer" or "Sysoptimizer - watching ...". Not the mini panel (a tool
+          window), nor What's new, which can be open while the app is in the tray. }
+        Title := StringOfChar(' ', 256);
+        Title := Copy(Title, 1, GetWindowTextW(Wnd, Title, 256));
+        if IsWindowVisible(Wnd) then if (Pos('{#AppName}', Title) = 1) and ((GetWindowLongW(Wnd, -20) and $80) = 0) then WasOpen := True;
+      end;
+      CloseHandle(Process);
+    end;
+    Wnd := FindWindowExW(0, Wnd, 0, 0);
+  end;
+end;
+
+{ The app's own update closes it before Setup starts, so it says how it was: /CAMEFROM=open or tray. The versions up to 2.2.6 don't;
+  they are known by where they download to, the Temp folder, and come back with the window, as they did. }
+procedure NoteState();
+var
+  From, Folder: String;
+begin
+  From := ExpandConstant('{param:CAMEFROM|}');
+  Folder := ExtractFileDir(ExpandConstant('{srcexe}'));
+  if From <> '' then
+  begin
+    WasRunning := True;
+    WasOpen := From = 'open';
+  end
+  else if (CompareText(Folder, RemoveBackslash(GetTempDir())) = 0) or (Pos(Lowercase('\ProtagonistLabs\{#AppName}'), Lowercase(Folder)) > 0) then
+  begin
+    WasRunning := True;
+    WasOpen := True;
+  end
+  else
+    NoteWindows('{#AppExe}');
+end;
 
 { Setup cannot replace files the running app holds open, so stop it first. }
 procedure StopSysoptimizer();
@@ -154,14 +226,25 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  NoteState();
   StopSysoptimizer();
   MoveData();
   Result := '';
 end;
 
-function RestartAfterUpdate(): Boolean;
+function ComesBackOpen(): Boolean;
 begin
-  Result := WizardSilent and not LegacyHandover;
+  Result := WizardSilent and WasOpen and not LegacyHandover;
+end;
+
+function ComesBackInTray(): Boolean;
+begin
+  Result := WizardSilent and WasRunning and not WasOpen and not LegacyHandover;
+end;
+
+function StaysClosed(): Boolean;
+begin
+  Result := WizardSilent and not WasRunning;
 end;
 
 { The install from before 1.20, in Program Files\Sysoptimizer: only its own files go, then the folder if that left it empty.

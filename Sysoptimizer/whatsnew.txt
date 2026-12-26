@@ -52,6 +52,8 @@
 - An alert stays on screen until you close it, and a newer one about the same thing takes its place. Drag any notice where it suits you.
 - Before something is deleted or ended, Enter now answers **Cancel**.
 - Picking a color for the tray number, and the sliders, now look like the rest of the app.
+**After an update, in 2.2.7**
+- Sysoptimizer comes back the way it was: with its window if it was open, or only next to the clock. What's new then waits until you open the window.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own

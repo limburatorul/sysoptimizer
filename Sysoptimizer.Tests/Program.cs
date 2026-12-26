@@ -663,6 +663,11 @@ try
             Check(Fetched(r3), "update: and is tried again at the next check");
             Check(!File.Exists(Updater.FileFor(r1)), "update: the other version's file is removed");
 
+            string open = Updater.Script(false, true, 7), tray = Updater.Script(false, false, 7);
+            Check(open.Contains("/CAMEFROM=open || start \"\" \"%APP%\"\r\n".TrimEnd()) && !open.Contains("--tray") && tray.TrimEnd().EndsWith("/CAMEFROM=tray || start \"\" \"%APP%\" --tray")
+                  && Updater.Script(true, false, 7).TrimEnd().EndsWith("\"%APP%\" --tray") && !Updater.Script(true, true, 7).Contains("--tray"),
+                  "update: the app comes back as it was, open or in the tray");
+
             using (var held = Updater.Hold(Updater.FileFor(r3), r3))
                 Check(Fails(() => File.WriteAllText(Updater.FileFor(r3), "x")) && Fails(() => File.Delete(Updater.FileFor(r3)))
                       && Fails(() => File.Move(Updater.FileFor(r3), Updater.FileFor(r3) + "x")) && Fails(() => Directory.Move(Updater.Folder, Updater.Folder + "x")),

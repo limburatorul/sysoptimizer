@@ -367,7 +367,7 @@ public partial class MainWindow
         string installer;
         try { installer = Updater.Download(latest, null, CancellationToken.None).GetAwaiter().GetResult(); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or TaskCanceledException) { output = $"the download failed — {ex.Message}"; return false; }
-        try { Updater.InstallAndRestart(latest, installer); }
+        try { Updater.InstallAndRestart(latest, installer, Dispatcher.Invoke(() => IsVisible)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { output = $"the update wasn't started — {ex.Message}"; return false; }
         // Leave a few seconds for the answer to get out, then make way for the installer.
         Dispatcher.InvokeAsync(async () => { await Task.Delay(3000); ExitApp(); });

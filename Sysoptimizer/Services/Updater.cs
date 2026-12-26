@@ -223,20 +223,13 @@ public static class Updater
     /// is no longer necessarily where this copy runs from.
     /// The setup is checked again here, and it and the script stay open, read-only to everyone, for as long as the
     /// script runs (it inherits the handles): neither can be swapped between the check and the start.</summary>
-    public static void InstallAndRestart(Release release, string downloaded)
+    /// <param name="open">Whether the main window is open (minimized too): the app comes back that way, or in the tray.</param>
+    public static void InstallAndRestart(Release release, string downloaded, bool open)
     {
         using var setup = Hold(downloaded, release);
         var exe = Environment.ProcessPath!;
         var script = Path.Combine(Folder, $"update-{Environment.ProcessId}.cmd");
-        // The paths go in as variables: cmd reads the file in the PC's own code page, so a user name with diacritics written here would break it
-        // A setup that fails has already stopped the app: it is started again as it was
-        // no "del" of itself at the end: it is held open; the next download or check removes it
-        var text = $"""
-            @echo off
-            :wait
-            tasklist /FI "PID eq {Environment.ProcessId}" | find "{Environment.ProcessId}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
-            {(Portable ? "copy /y \"%SETUP%\" \"%APP%\" >nul\nstart \"\" /d \"%APPDIR%\" \"%APP%\"" : "\"%SETUP%\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART || start \"\" \"%APP%\"")}
-            """.ReplaceLineEndings("\r\n");
+        var text = Script(Portable, open, Environment.ProcessId);
         File.WriteAllText(script, text);
         using var held = new FileStream(script, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Inheritable);
         if (new StreamReader(held).ReadToEnd() != text) throw new IOException("The update script was changed before it could run");
@@ -246,5 +239,21 @@ public static class Updater
             CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory,
             Environment = { ["SETUP"] = Real(setup), ["APP"] = exe, ["APPDIR"] = Path.GetDirectoryName(exe) },
         });
+    }
+
+    /// <summary>Waits for this copy to end, then updates. The app is gone by the time the setup starts, so the setup is told how it was (/CAMEFROM).</summary>
+    internal static string Script(bool portable, bool open, int pid)
+    {
+        string tray = open ? "" : " --tray"; // BackgroundMode.TrayArgument
+        // The paths go in as variables: cmd reads the file in the PC's own code page, so a user name with diacritics written here would break it
+        // A setup that fails has already stopped the app: it is started again as it was
+        // no "del" of itself at the end: it is held open; the next download or check removes it
+        return $"""
+            @echo off
+            :wait
+            tasklist /FI "PID eq {pid}" | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
+            {(portable ? $"copy /y \"%SETUP%\" \"%APP%\" >nul\nstart \"\" /d \"%APPDIR%\" \"%APP%\"{tray}"
+                : $"\"%SETUP%\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CAMEFROM={(open ? "open" : "tray")} || start \"\" \"%APP%\"{tray}")}
+            """.ReplaceLineEndings("\r\n");
     }
 }

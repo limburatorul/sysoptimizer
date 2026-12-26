@@ -11,7 +11,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>Sysoptimizer</AssemblyName>
-    <Version>2.2.6</Version>
+    <Version>2.2.7</Version>
     <Product>Sysoptimizer</Product>
     <AssemblyTitle>Sysoptimizer</AssemblyTitle>
     <Description>A Windows 10/11 tune-up tool that shows what it is about to change, and can change it back</Description>
