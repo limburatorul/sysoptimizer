@@ -518,7 +518,10 @@
                             <Border DockPanel.Dock="Bottom" Margin="6,0,6,12" Background="#FFF7FAFB" BorderBrush="#FF8FA6B3" BorderThickness="1" CornerRadius="2" Padding="6,6,6,8">
                                 <ContentPresenter Content="{TemplateBinding Tag}" />
                             </Border>
-                            <TabPanel IsItemsHost="True" Margin="6,7,6,0" KeyboardNavigation.TabIndex="1" />
+                            <!-- scrolls when the window is too short for the list and what's under it -->
+                            <ScrollViewer Style="{StaticResource GlassScrollViewer}" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <TabPanel IsItemsHost="True" Margin="6,7,6,0" KeyboardNavigation.TabIndex="1" />
+                            </ScrollViewer>
                         </DockPanel>
                         <Border Grid.Column="1" Margin="2,7,6,8" Background="{DynamicResource Surface}" BorderBrush="#FFBED6E0" BorderThickness="1">
                             <DockPanel>

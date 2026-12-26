@@ -419,7 +419,7 @@ public partial class MainWindow
         Log($"Alert: {text}");
         try { HistoryStore.WriteEvent("alert", text); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { } // the log line above still has it
-        Notice.Post("Sysoptimizer alert", text.Length > 250 ? text[..250] : text, warning: true, "Open Sysoptimizer", ShowFromTray);
+        Notice.Post("Sysoptimizer alert", text.Length > 250 ? text[..250] : text, warning: true, "Open Sysoptimizer", ShowFromTray, subject: "alert:" + key);
         if (EventsList.IsVisible) _ = LoadEvents();
     }
 

@@ -17,9 +17,15 @@ public partial class UpdateDialog : Window
         Owner = owner;
         _release = release;
         SourceInitialized += (_, _) => WindowGlass.EnableMica(this);
-        Notes.Text = release.Notes.Trim() == "" ? "No release notes." : release.Notes.Trim();
+        WhatsNewWindow.Render(Notes, (release.Notes.Trim() == "" ? "No release notes." : release.Notes).Split('\n'));
         Heading.Text = $"Sysoptimizer {release.Version} is available";
         Sub.Text = $"You have {Updater.Current}. The installer is {CleanupService.FormatSize(release.AssetSize)}.";
+        if (Updater.Waiting?.Version == release.Version)
+        {
+            Heading.Text = $"Sysoptimizer {release.Version} is ready to install";
+            Sub.Text = $"You have {Updater.Current}. It is downloaded and checked, ready to install.";
+            UpdateButton.Content = "Install and restart";
+        }
         Closed += (_, _) => _cancel.Cancel();
     }
 
@@ -29,13 +35,13 @@ public partial class UpdateDialog : Window
     {
         UpdateButton.IsEnabled = LaterButton.IsEnabled = false;
         Progress.Visibility = Visibility.Visible;
-        Status.Text = "Downloading...";
+        Status.Text = Updater.Waiting?.Version == _release.Version ? "Checking the file..." : "Downloading...";
         try
         {
             var progress = new Progress<double>(p => { Progress.Value = p; Status.Text = $"Downloading... {p * 100:0}%"; });
             var installer = await Updater.Download(_release, progress, _cancel.Token);
             Status.Text = "Installing — Sysoptimizer will restart.";
-            Updater.InstallAndRestart(installer);
+            Updater.InstallAndRestart(_release, installer);
             System.Windows.Application.Current.Shutdown(); // the installer replaces our files; nothing of ours may stay
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)

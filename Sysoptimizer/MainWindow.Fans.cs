@@ -282,7 +282,7 @@ public partial class MainWindow
     private void FanProfileDelete_Click(object sender, RoutedEventArgs e)
     {
         if (_fanSettings.Profiles.Count == 1) { Ask("The last profile stays: make another one first.", no: null); return; }
-        if (!Ask($"Delete the profile \"{_fanSettings.Profile.Name}\"?", "Delete")) return;
+        if (!Ask($"Delete the profile \"{_fanSettings.Profile.Name}\"?", "Delete", destroys: true)) return;
         _fanSettings.Profiles.Remove(_fanSettings.Profile);
         _fanSettings.Active = _fanSettings.Profiles[0].Name;
         ShowFanProfile();
@@ -330,7 +330,7 @@ public partial class MainWindow
         if ((sender as FrameworkElement)?.DataContext is not CustomSensorRow row) return;
         int users = _fanSettings.Profiles.Sum(p => p.Curves.Count(c => c.Sensor == row.Key))
                     + _fanSettings.CustomSensors.Count(c => c != row.Sensor && (c.Source == row.Key || c.Sources.Contains(row.Key)));
-        if (!Ask($"Delete \"{row.Name}\"?" + (users > 0 ? $" {users} curve{(users == 1 ? " or sensor uses" : "s or sensors use")} it: until {(users == 1 ? "it gets" : "they get")} another temperature, {(users == 1 ? "its" : "their")} fans run at 100%." : ""), "Delete")) return;
+        if (!Ask($"Delete \"{row.Name}\"?" + (users > 0 ? $" {users} curve{(users == 1 ? " or sensor uses" : "s or sensors use")} it: until {(users == 1 ? "it gets" : "they get")} another temperature, {(users == 1 ? "its" : "their")} fans run at 100%." : ""), "Delete", destroys: true)) return;
         _fanSettings.CustomSensors.Remove(row.Sensor);
         _customRows.Remove(row);
         DropDeletedSensors();
@@ -348,7 +348,7 @@ public partial class MainWindow
     {
         if ((sender as FrameworkElement)?.DataContext is not FanCurveRow row) return;
         int users = _fanSettings.Profile.Controls.Values.Count(a => a.Mode == "curve" && a.Curve == row.Id);
-        if (!Ask($"Delete \"{row.Name}\"?" + (users > 0 ? $" {users} fan{(users == 1 ? " follows" : "s follow")} it: {(users == 1 ? "it goes" : "they go")} back to the motherboard's own control." : ""), "Delete")) return;
+        if (!Ask($"Delete \"{row.Name}\"?" + (users > 0 ? $" {users} fan{(users == 1 ? " follows" : "s follow")} it: {(users == 1 ? "it goes" : "they go")} back to the motherboard's own control." : ""), "Delete", destroys: true)) return;
         foreach (var a in _fanSettings.Profile.Controls.Values.Where(a => a.Mode == "curve" && a.Curve == row.Id)) { a.Mode = "bios"; a.Curve = null; }
         foreach (var c in _fanSettings.Profile.Curves) c.MixOf.Remove(row.Id);
         _fanSettings.Profile.Curves.Remove(row.Curve);
@@ -431,12 +431,46 @@ public partial class MainWindow
         var custom = new Button { Content = "Custom…", Padding = new Thickness(8, 2, 8, 2), ToolTip = "Any color" };
         custom.Click += (_, _) =>
         {
-            using var dialog = new System.Windows.Forms.ColorDialog { FullOpen = true };
-            if (_fanSettings.TrayColor != null) dialog.Color = System.Drawing.ColorTranslator.FromHtml(_fanSettings.TrayColor);
-            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) SetTrayColor($"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}");
+            if (AskColor(_fanSettings.TrayColor ?? "#FFFFFF") is { } hex) SetTrayColor(hex);
         };
         TrayColors.Children.Add(custom);
         if (_fanSettings.TraySensor != null && !IsUsage(_fanSettings.TraySensor)) StartFans();
+    }
+
+    /// <summary>Any color, by its red, green and blue or its #RRGGBB code; null when cancelled.</summary>
+    private string? AskColor(string current)
+    {
+        var start = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(current);
+        string hex = current;
+        var sample = new Border { Height = 36, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
+        sample.SetResourceReference(Border.BorderBrushProperty, "Border");
+        var code = new TextBox { Width = 90, MaxLength = 7, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(code, "Color code");
+        var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0), Children = { sample } };
+        var parts = new[] { ("Red", start.R), ("Green", start.G), ("Blue", start.B) }.Select(p =>
+        {
+            var slider = new Slider { Maximum = 255, Value = p.Item2, IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1, LargeChange = 16, VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(slider, p.Item1);
+            var row = new DockPanel { Margin = new Thickness(0, 12, 0, 0), Children = { new TextBlock { Text = p.Item1, Width = 56, VerticalAlignment = VerticalAlignment.Center }, slider } };
+            panel.Children.Add(row);
+            return slider;
+        }).ToArray();
+        panel.Children.Add(code);
+        void Show()
+        {
+            var color = System.Windows.Media.Color.FromRgb((byte)parts[0].Value, (byte)parts[1].Value, (byte)parts[2].Value);
+            hex = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+            sample.Background = new System.Windows.Media.SolidColorBrush(color);
+            if (!code.IsKeyboardFocused) code.Text = hex;
+        }
+        foreach (var slider in parts) slider.ValueChanged += (_, _) => Show();
+        code.TextChanged += (_, _) =>
+        {
+            if (!code.IsKeyboardFocused || !int.TryParse(code.Text.TrimStart('#'), System.Globalization.NumberStyles.AllowHexSpecifier, null, out int rgb) || code.Text.TrimStart('#').Length != 6) return;
+            (parts[0].Value, parts[1].Value, parts[2].Value) = (rgb >> 16, rgb >> 8 & 255, rgb & 255);
+        };
+        Show();
+        return Ask("The color of the number in the tray", title: "Text color", extra: panel) ? hex : null;
     }
 
     private void SetTrayColor(string hex)
@@ -698,7 +732,7 @@ public partial class MainWindow
         { Ask($"Couldn't read it — {ex.Message}", no: null); return; }
         if (imported is not { Profiles.Count: > 0 } || imported.Profiles.Any(p => p == null || string.IsNullOrWhiteSpace(p.Name)))
         { Ask("That file isn't Sysoptimizer's fan settings.", no: null); return; }
-        if (!Ask($"Replace every profile, curve, fan name and app rule here with the {imported.Profiles.Count} profile{(imported.Profiles.Count == 1 ? "" : "s")} and {imported.AppRules.Count} app rule{(imported.AppRules.Count == 1 ? "" : "s")} in that file?", "Replace")) return;
+        if (!Ask($"Replace every profile, curve, fan name and app rule here with the {imported.Profiles.Count} profile{(imported.Profiles.Count == 1 ? "" : "s")} and {imported.AppRules.Count} app rule{(imported.AppRules.Count == 1 ? "" : "s")} in that file?", "Replace", destroys: true)) return;
         imported.Enabled = _fanSettings.Enabled; // turning the control on stays a choice made here
         imported.AppRules.RemoveAll(r => r == null || string.IsNullOrWhiteSpace(r.App));
         _fanSettings = imported;

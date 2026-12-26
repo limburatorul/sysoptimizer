@@ -36,6 +36,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 CloseApplications=force
+; Not the Claude connector: Claude starts it again within seconds, and the locked file then failed the whole install with the app
+; already stopped (26.12.2026). It keeps running from its renamed file instead (SetConnectorAside).
+CloseApplicationsFilter={#AppExe}
 RestartApplications=no
 
 OutputDir=..\dist
@@ -57,7 +60,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\app\*"; DestDir: "{app}"; Excludes: "sysoptimizer-mcp.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\app\sysoptimizer-mcp.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: SetConnectorAside
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -77,6 +81,7 @@ Filename: "{app}\{#AppExe}"; Flags: nowait runascurrentuser; Check: RestartAfter
 Type: filesandordirs; Name: "{userappdata}\ProtagonistLabs\{#AppName}"
 Type: filesandordirs; Name: "{commonappdata}\{#AppName}"
 Type: files; Name: "{userappdata}\ProtagonistLabs\apps\sysoptimizer.json"
+Type: files; Name: "{app}\sysoptimizer-mcp.exe.old*"
 
 [Code]
 var
@@ -89,6 +94,21 @@ var
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(300);
+end;
+
+{ A program that is running can't be replaced, but its file can be renamed. The renamed copies nobody uses any more go at the next
+  install. }
+procedure SetConnectorAside();
+var
+  Path: String;
+  I: Integer;
+begin
+  Path := ExpandConstant('{app}\sysoptimizer-mcp.exe');
+  for I := 1 to 20 do
+    if not FileExists(Path + '.old' + IntToStr(I)) or DeleteFile(Path + '.old' + IntToStr(I)) then
+      if RenameFile(Path, Path + '.old' + IntToStr(I)) then Break;
+  { free already: nothing was running it }
+  for I := 1 to 20 do DeleteFile(Path + '.old' + IntToStr(I));
 end;
 
 { The data moves from ProgramData to the studio's folder, while the app is stopped (the app does the same at start, for an

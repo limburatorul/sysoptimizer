@@ -837,7 +837,7 @@ public partial class MainWindow
         catch (IOException ex) { Log($"{what}: couldn't tell who has it open — {ex.Message}."); return; }
         if (holders.Count == 0) { Log($"{what}: no process has it open."); return; }
         string list = string.Join("\n", holders.Select(h => $"  {h.Name} (PID {h.Pid})"));
-        if (!Ask($"{what} is open in:\n\n{list}\n\nEnd them? Anything unsaved in them is lost.", "End them"))
+        if (!Ask($"{what} is open in:\n\n{list}\n\nEnd them? Anything unsaved in them is lost.", "End them", destroys: true))
         { Log($"{what} is open in {string.Join(", ", holders.Select(h => h.Name))}."); return; }
         foreach (var h in holders)
             try { using var p = Process.GetProcessById(h.Pid); if (!CriticalProcesses.Contains(p.ProcessName)) { p.Kill(); Log($"{h.Name} ({h.Pid}) ended."); } else Log($"{h.Name}: not ended — Windows needs it running."); }
@@ -919,7 +919,14 @@ public partial class MainWindow
         var plans = new System.Windows.Forms.ToolStripMenuItem("Power plan");
         var fans = new System.Windows.Forms.ToolStripMenuItem("Fan profile");
         var mini = new System.Windows.Forms.ToolStripMenuItem("Mini panel", null, (_, _) => SetMiniPanel(_mini == null));
-        var menu = TrayMenu.Create(() => { FillPowerPlans(plans); FillFanProfiles(fans); mini.Checked = _mini != null; });
+        var install = new System.Windows.Forms.ToolStripMenuItem("Install update", null, (_, _) => InstallWaitingUpdate()) { Available = false };
+        var installLine = new System.Windows.Forms.ToolStripSeparator { Available = false };
+        var menu = TrayMenu.Create(() =>
+        {
+            FillPowerPlans(plans); FillFanProfiles(fans); mini.Checked = _mini != null;
+            install.Available = installLine.Available = Updater.Waiting != null;
+            if (Updater.Waiting is { } w) install.Text = $"Install version {w.Version}";
+        });
         menu.Items.Add("Open Sysoptimizer", null, (_, _) => ShowFromTray());
         menu.Items.Add("Processes", null, (_, _) => { ShowFromTray(); Tabs.SelectedItem = Tabs.Items.OfType<System.Windows.Controls.TabItem>().First(t => (string)t.Header == "Processes"); });
         menu.Items.Add("What's new", null, (_, _) => WhatsNewWindow.Open());
@@ -929,6 +936,8 @@ public partial class MainWindow
         menu.Items.Add(fans);
         menu.Items.Add("Free standby memory", null, (_, _) => _ = FreeStandby());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add(install);
+        menu.Items.Add(installLine);
         menu.Items.Add("Exit (stops recording)", null, (_, _) => ExitApp());
         _appIcon = new System.Drawing.Icon(stream, System.Windows.Forms.SystemInformation.SmallIconSize);
         _tray = new System.Windows.Forms.NotifyIcon
@@ -1063,7 +1072,7 @@ public partial class MainWindow
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
-        if (wasHidden) _ = CheckForUpdate(manual: false); // an update announced in the tray opens its dialog now
+        if (wasHidden) _ = CheckForUpdate(manual: false);
     }
 
     private void ExitApp()

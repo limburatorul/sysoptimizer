@@ -43,6 +43,15 @@
 - Opening Sysoptimizer takes about half the processor time: it checks the signatures of the apps on screen, and the rest as you scroll, and it measures the temporary files faster.
 - The sensors no longer keep a day of readings that nothing used, which added to its memory for as long as it ran.
 - It no longer looks for FanControl every second while Fan Controls is closed.
+**Updates that wait for you, in 2.2.6**
+- A new version downloads by itself and is checked. It waits at the foot of the sidebar, under everything else, and in the tray menu until you install it.
+- Nothing pops up over your work. **Later** folds it into one small button.
+- An update no longer fails while Claude is using the connector, and the app opens again even when an update can't be installed.
+**Fans and alerts, in 2.2.6**
+- Fans keep the speed you set. Some motherboards take a fan back for themselves, and it slowed down until your curve asked for another speed; Sysoptimizer now notices within a second and sets it again.
+- An alert stays on screen until you close it, and a newer one about the same thing takes its place. Drag any notice where it suits you.
+- Before something is deleted or ended, Enter now answers **Cancel**.
+- Picking a color for the tray number, and the sliders, now look like the rest of the app.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own

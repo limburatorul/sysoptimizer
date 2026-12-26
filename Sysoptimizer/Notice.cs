@@ -14,32 +14,43 @@ namespace Sysoptimizer;
 /// Sysoptimizer's own notifications, drawn in the chosen theme instead of Windows' balloons (the user's choice, 07.11,
 /// like Launchpad's): a card in the corner above the taskbar with the icon, the text and a button. It never takes the
 /// focus, waits while a full-screen game or a presentation runs (or Focus assist says not now), stays while the pointer
-/// is over it and leaves on its own after a while. Clicking the card does what its button does.
+/// is over it and leaves on its own after a while; a warning stays until it is closed, so an alert raised overnight is
+/// still there in the morning. Clicking the card does what its button does; dragging it moves it.
 /// </summary>
 public sealed class Notice : Window
 {
     private static readonly List<Notice> Open = new();
-    private static readonly Queue<(string Title, string Body, bool Warning, string Action, Action OnAction)> Waiting = new();
+    private static readonly List<(string Key, string Title, string Body, bool Warning, string Action, Action OnAction)> Waiting = new();
     private static DispatcherTimer? _retry;
     private readonly DispatcherTimer _life;
     private readonly string _key;
+    private readonly bool _stays;
+    private bool _moved; // dragged by the user: it stays where it was put, out of the pile
     private bool _leaving;
+    private readonly TextBlock _heading;
 
     /// <summary>Shows the notice now, or as soon as the user can be interrupted; the same text twice shows once.</summary>
-    public static void Post(string title, string body, bool warning, string action, Action onAction)
+    /// <param name="subject">A newer notice about the same subject takes the older one's place, so one alert doesn't fill the screen.</param>
+    public static void Post(string title, string body, bool warning, string action, Action onAction, string? subject = null)
     {
-        string key = title + "\n" + body;
-        if (Waiting.Any(w => w.Title + "\n" + w.Body == key) || Open.Any(n => n._key == key)) return;
-        Waiting.Enqueue((title, body, warning, action, onAction));
+        string key = subject ?? title + "\n" + body;
+        if (subject != null)
+        {
+            Waiting.RemoveAll(w => w.Key == key);
+            foreach (var old in Open.Where(n => n._key == key).ToList()) old.Leave();
+        }
+        else if (Waiting.Any(w => w.Key == key) || Open.Any(n => n._key == key)) return;
+        Waiting.Add((key, title, body, warning, action, onAction));
         Pump();
     }
 
     private static void Pump()
     {
-        while (Waiting.Count > 0 && CanInterrupt() && Open.Count < 3)
+        while (Waiting.Count > 0 && CanInterrupt() && Open.Where(n => !n._moved).Sum(n => n.ActualHeight) + 200 < SystemParameters.WorkArea.Height) // 200: about one notice
         {
-            var w = Waiting.Dequeue();
-            new Notice(w.Title, w.Body, w.Warning, w.Action, w.OnAction).Appear();
+            var w = Waiting[0];
+            Waiting.RemoveAt(0);
+            new Notice(w.Key, w.Title, w.Body, w.Warning, w.Action, w.OnAction).Appear();
         }
         if (Waiting.Count > 0 && _retry is null)
         {
@@ -50,13 +61,34 @@ public sealed class Notice : Window
     }
 
     [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, [Out] int[] rect);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint nearest);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, [In, Out] int[] info);
 
-    /// <summary>QUNS_ACCEPTS_NOTIFICATIONS only: not during a full-screen app, a presentation or quiet hours.</summary>
-    private static bool CanInterrupt() => SHQueryUserNotificationState(out int state) != 0 || state == 5;
-
-    private Notice(string title, string body, bool warning, string action, Action onAction)
+    /// <summary>Not during a full-screen app, a presentation or quiet hours. Windows also says "busy" (2) with nothing full
+    /// screen (26.12.2026: with only the desktop covering it), and then a notice would never come: that one
+    /// counts only while the window in front covers its screen.</summary>
+    private static bool CanInterrupt()
     {
-        _key = title + "\n" + body;
+        if (SHQueryUserNotificationState(out int state) != 0 || state == 5) return true;
+        if (state is not (2 or 7)) return false;
+        var front = GetForegroundWindow();
+        GetWindowThreadProcessId(front, out uint owner);
+        GetWindowThreadProcessId(GetShellWindow(), out uint shell);
+        int[] window = new int[4], screen = new int[10];
+        screen[0] = 40; // MONITORINFO: its size, the screen, the work area, flags
+        return owner == shell || IsZoomed(front) || !GetWindowRect(front, window) || !GetMonitorInfo(MonitorFromWindow(front, 2), screen)
+            || window[0] > screen[1] || window[1] > screen[2] || window[2] < screen[3] || window[3] < screen[4];
+    }
+
+    private Notice(string key, string title, string body, bool warning, string action, Action onAction)
+    {
+        _key = key;
+        Title = title; // never drawn (no title bar): the name a screen reader finds the window by
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -124,18 +156,35 @@ public sealed class Notice : Window
         card.Child = grid;
         Content = card;
 
+        // Dragged by any empty part (the buttons keep their own clicks); a press that didn't move is a click on the card.
         card.Cursor = Cursors.Hand;
-        card.MouseLeftButtonUp += (_, e) =>
+        var from = new Point();
+        bool dragged = false;
+        card.MouseLeftButtonDown += (_, e) => { from = e.GetPosition(this); dragged = false; card.CaptureMouse(); };
+        card.MouseMove += (_, e) =>
         {
-            for (var d = e.OriginalSource as DependencyObject; d is not null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
-                if (d is Button) return;
+            if (!card.IsMouseCaptured) return;
+            var by = e.GetPosition(this) - from;
+            if (!dragged && Math.Abs(by.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(by.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            dragged = _moved = true;
+            Left += by.X;
+            Top += by.Y;
+            KeepOnScreen();
+        };
+        card.MouseLeftButtonUp += (_, _) =>
+        {
+            if (!card.IsMouseCaptured) return;
+            card.ReleaseMouseCapture();
+            if (dragged) { Place(); return; } // the others close the gap
             onAction();
             Leave();
         };
+        _heading = heading;
 
-        _life = new DispatcherTimer { Interval = TimeSpan.FromSeconds(warning ? 30 : 20) };
+        _life = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _stays = warning;
         _life.Tick += (_, _) => { if (!IsMouseOver) Leave(); };
-        MouseLeave += (_, _) => { _life.Stop(); _life.Start(); };
+        MouseLeave += (_, _) => { _life.Stop(); if (!_stays) _life.Start(); };
         SourceInitialized += (_, _) =>
         {
             // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW: never steals the focus from a game or a text being typed, and stays out of Alt+Tab
@@ -165,7 +214,10 @@ public sealed class Notice : Window
         ((FrameworkElement)Content).RenderTransform = shift;
         shift.BeginAnimation(TranslateTransform.XProperty, slide);
         BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
-        _life.Start();
+        // a notice never takes the focus, so a screen reader would otherwise never know it came
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_heading, System.Windows.Automation.AutomationLiveSetting.Polite);
+        System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(_heading)?.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
+        if (!_stays) _life.Start();
     }
 
     /// <summary>Bottom right of the screen the taskbar is on, the newest at the bottom, the others above it.</summary>
@@ -176,10 +228,23 @@ public sealed class Notice : Window
         for (int i = Open.Count - 1; i >= 0; i--)
         {
             var n = Open[i];
+            if (n._moved) continue;
             n.Left = area.Right - n.ActualWidth - 6;
             n.Top = bottom - n.ActualHeight;
             bottom = n.Top;
         }
+    }
+
+    /// <summary>A dragged notice stays inside the work area of the screen it is on.</summary>
+    private void KeepOnScreen()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        int[] window = new int[4], screen = new int[10];
+        screen[0] = 40;
+        if (!GetWindowRect(hwnd, window) || !GetMonitorInfo(MonitorFromWindow(hwnd, 2), screen)) return;
+        var dip = PresentationSource.FromVisual(this)!.CompositionTarget.TransformFromDevice;
+        Left += Math.Max(screen[5] - window[0], Math.Min(0, screen[7] - window[2])) * dip.M11;
+        Top += Math.Max(screen[6] - window[1], Math.Min(0, screen[8] - window[3])) * dip.M22;
     }
 
     private void Leave()

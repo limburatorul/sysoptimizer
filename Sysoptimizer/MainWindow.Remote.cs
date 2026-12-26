@@ -367,7 +367,8 @@ public partial class MainWindow
         string installer;
         try { installer = Updater.Download(latest, null, CancellationToken.None).GetAwaiter().GetResult(); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or TaskCanceledException) { output = $"the download failed — {ex.Message}"; return false; }
-        Updater.InstallAndRestart(installer);
+        try { Updater.InstallAndRestart(latest, installer); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { output = $"the update wasn't started — {ex.Message}"; return false; }
         // Leave a few seconds for the answer to get out, then make way for the installer.
         Dispatcher.InvokeAsync(async () => { await Task.Delay(3000); ExitApp(); });
         output = $"updating {Updater.Current} → {latest.Version}; it restarts in about a minute";
@@ -485,7 +486,7 @@ public partial class MainWindow
         }
         void Command(MenuItem group, string header, string action, string? confirm = null) => Item(group, header, async () =>
         {
-            if (confirm != null && !Ask(confirm, header.TrimEnd('…'))) return;
+            if (confirm != null && !Ask(confirm, header.TrimEnd('…'), destroys: true)) return;
             await Task.WhenAll(targets.Select(target => RunOn(target, header.TrimEnd('…'), t => t.Run(action))));
         });
 
@@ -530,12 +531,22 @@ public partial class MainWindow
     }
 
     /// <summary>A question or a notice in the app's theme, in place of Windows' gray message box: true for the first button.</summary>
-    private bool Ask(string text, string yes = "OK", string? no = "Cancel", string title = "Sysoptimizer", UIElement? extra = null)
+    /// <param name="destroys">Something is lost for good, or someone is interrupted: Enter answers no.</param>
+    private bool Ask(string text, string yes = "OK", string? no = "Cancel", string title = "Sysoptimizer", UIElement? extra = null, bool destroys = false)
     {
-        var accept = new Button { Content = yes, IsDefault = true, MinWidth = 80 };
-        accept.SetResourceReference(StyleProperty, "PrimaryButton");
+        var accept = new Button { Content = yes, IsDefault = !destroys, MinWidth = 80 };
+        if (!destroys) accept.SetResourceReference(StyleProperty, "PrimaryButton");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0), Children = { accept } };
-        if (no != null) buttons.Children.Add(new Button { Content = no, IsCancel = true, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) });
+        if (no != null)
+        {
+            var refuse = new Button { Content = no, IsCancel = true, IsDefault = destroys, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) };
+            if (destroys)
+            {
+                refuse.SetResourceReference(StyleProperty, "PrimaryButton");
+                refuse.Loaded += (_, _) => refuse.Focus();
+            }
+            buttons.Children.Add(refuse);
+        }
         else accept.IsCancel = true;
         var panel = new StackPanel { Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap } } };
         if (extra != null) panel.Children.Add(extra);

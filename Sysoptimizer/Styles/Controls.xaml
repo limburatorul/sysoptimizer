@@ -279,7 +279,10 @@
                         <!-- The sidebar lets the window's Mica through; the page sits on the opaque surface beside it -->
                         <DockPanel Background="{DynamicResource Sidebar}">
                             <ContentPresenter DockPanel.Dock="Bottom" Content="{TemplateBinding Tag}" Margin="10,0,10,12" />
-                            <TabPanel IsItemsHost="True" Margin="10,10,10,0" KeyboardNavigation.TabIndex="1" />
+                            <!-- scrolls when the window is too short for the list and what's under it -->
+                            <ScrollViewer Style="{StaticResource GlassScrollViewer}" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <TabPanel IsItemsHost="True" Margin="10,10,10,0" KeyboardNavigation.TabIndex="1" />
+                            </ScrollViewer>
                         </DockPanel>
                         <Border Grid.Column="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1,0,0,0">
                             <!-- The name is load-bearing: UI Automation (screen readers) finds the tab's content only through this part. -->
@@ -591,6 +594,72 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceElevated}" />
         <Setter Property="Foreground" Value="{DynamicResource Accent}" />
         <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style TargetType="Slider">
+        <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource ThemedFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid Background="Transparent" MinHeight="20">
+                        <Border Height="4" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource PillBackground}"
+                                BorderBrush="{DynamicResource CheckBorder}" BorderThickness="0.5" />
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Grid Background="Transparent"><Border Height="4" CornerRadius="2" Background="{DynamicResource Accent}" /></Grid>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="16" Height="16" Cursor="Hand">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Ellipse Fill="{DynamicResource Accent}" Stroke="{DynamicResource Surface}" StrokeThickness="2" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0" />
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A list whose rows are picked (another PC's files) -->
+    <Style TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource ThemedFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Row" Background="Transparent" CornerRadius="{DynamicResource ControlRadius}" Padding="6,3">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SidebarHover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentDim}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- An on/off switch with its state written beside it, as on Startup: the theme's accent when on -->

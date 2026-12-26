@@ -256,6 +256,12 @@ public static class FanMath
     public static double Step(double? from, double target, double stepPerSecond, double seconds) =>
         from is not { } f || stepPerSecond <= 0 ? target : f + Math.Clamp(target - f, -stepPerSecond * seconds, stepPerSecond * seconds);
 
+    /// <summary>The control reads something else than what it was set to: the board is running the fan again.</summary>
+    public static bool TakenBack(double set, float? reads) => reads is { } now && Math.Abs(now - set) > 2;
+
+    /// <summary>The speed to set, a hair off when it's the one set last: LibreHardwareMonitor doesn't write the same value twice.</summary>
+    public static float Fresh(float set, float lastSet) => set != lastSet ? set : set < 50 ? set + 0.01f : set - 0.01f;
+
     /// <summary>The lowest speed at which a calibrated fan turned (over 100 RPM), or null when it never did.</summary>
     public static double? SpinsFrom(IEnumerable<double[]> calibration) =>
         calibration.Where(p => p[1] > 100).Select(p => (double?)p[0]).Min();
@@ -430,16 +436,16 @@ public sealed class FanService : IDisposable
             if (wanted is { } w)
             {
                 double set = held ? w : Shaped(id, w, assignment!, now, elapsed);
-                // Every change, and every 10 s anyway: some boards drift back to their own setting.
+                // Every change, every 10 s, and as soon as the board has taken the fan back (some do, seconds after each write).
                 if (ByAdlx(control))
                 {
                     _amd!.Set(set); // the driver keeps it: no need to write it again
                     _lastSet[id] = set;
                     _driven.Add(control);
                 }
-                else if (!_lastSet.TryGetValue(id, out var last) || Math.Abs(last - set) >= 0.5 || now.Second % 10 == 0)
+                else if (!_lastSet.TryGetValue(id, out var last) || Math.Abs(last - set) >= 0.5 || FanMath.TakenBack(last, control.Value) || now.Second % 10 == 0)
                 {
-                    control.Control!.SetSoftware((float)set);
+                    control.Control!.SetSoftware(FanMath.Fresh((float)set, control.Control.SoftwareValue));
                     _lastSet[id] = set;
                     _driven.Add(control);
                 }

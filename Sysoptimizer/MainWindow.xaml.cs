@@ -36,7 +36,7 @@ public partial class MainWindow : Window
     private ResourceMonitor? _resourceMonitor;
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(60) }; // first check 3 s after start, then hourly
     private UpdateDialog? _updateDialog;
-    private string? _updateNotified;
+    private Updater.Release? _update; // the one offered at the foot of the sidebar
     public MainWindow()
     {
         InitializeComponent();
@@ -211,7 +211,7 @@ public partial class MainWindow : Window
     /// <returns>What to tell the user (only used by the manual "Check for updates" link).</returns>
     private async Task<string?> CheckForUpdate(bool manual)
     {
-        if (_updateDialog != null) { _updateDialog.Activate(); return null; }
+        if (_updateDialog != null) { if (manual) _updateDialog.Activate(); return null; }
         Updater.Release? release;
         try { release = await Updater.Check(manual); }
         catch (Exception ex) when (Updater.Failed(ex))
@@ -219,23 +219,76 @@ public partial class MainWindow : Window
             return manual ? Updater.CheckFailed : null; // the automatic check stays quiet and tries again next hour
         }
         if (release == null) return manual ? $"Sysoptimizer {Updater.Current} is the latest version." : null;
-        if (!IsVisible)
+        // Found by itself: downloaded in silence, and the first thing said is that it's ready. A release without a
+        // published checksum, or a build run from source, is only announced.
+        if (!manual && release.Sha256 != null && !Updater.FromSource)
         {
-            // Recording in the tray for days: the dialog needs the window, so say it with a notice instead —
-            // once per version — and its button opens the window with the dialog.
-            if (_updateNotified != release.Tag)
+            try { if (await Updater.Fetch(release)) Log($"Sysoptimizer {release.Version} is downloaded and ready to install."); }
+            catch (Exception ex) when (Updater.Failed(ex) || ex is IOException or UnauthorizedAccessException)
             {
-                _updateNotified = release.Tag;
-                Notice.Post($"Sysoptimizer {release.Version} is available", "See what's new and install it.", warning: false, "See the update", ShowFromTray);
+                AppLog.Write($"Sysoptimizer {release.Version} not downloaded, trying again at the next check: {ex.Message}");
             }
+            if (Updater.Waiting is { } ready) ShowUpdate(ready);
             return null;
         }
-
-        _updateDialog = new UpdateDialog(this, release);
-        _updateDialog.Closed += (_, _) => { Updater.Dismiss(release); _updateDialog = null; };
-        _updateDialog.Show();
         Log($"Update available: Sysoptimizer {release.Version}.");
+        if (manual) OpenUpdateDialog(release); else ShowUpdate(release);
         return null;
+    }
+
+    private void OpenUpdateDialog(Updater.Release release)
+    {
+        if (_updateDialog != null) { _updateDialog.Activate(); return; }
+        _updateDialog = new UpdateDialog(this, release);
+        _updateDialog.Closed += (_, _) => { Updater.Dismiss(release); _updateDialog = null; ShowUpdate(release); };
+        _updateDialog.Show();
+    }
+
+    /// <summary>The bar at the foot of the sidebar, the only place an update is announced (the user's choice, 26.12: nothing pops up
+    /// over what they're doing): whole for a new version, one small button after "Later". It stays until the
+    /// version is installed (and in the tray menu, once downloaded).</summary>
+    private void ShowUpdate(Updater.Release release, string? problem = null)
+    {
+        _update = release;
+        bool ready = Updater.Waiting?.Tag == release.Tag, folded = problem == null && Updater.Dismissed(release);
+        UpdateBar.Visibility = Visibility.Visible;
+        UpdateWords.Visibility = UpdateLater.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
+        UpdateText.Text = problem != null ? "Update not installed" : $"Version {release.Version} is {(ready ? "ready" : "available")}";
+        UpdateNotes.Text = problem ?? Updater.Summary(release.Notes);
+        UpdateNotes.ToolTip = UpdateNotes.Text;
+        UpdateInstall.Content = folded ? $"Install version {release.Version}" : ready ? "Install and restart" : "See the update";
+        UpdateInstall.ToolTip = ready ? "Downloaded and checked. Sysoptimizer closes, updates and opens again." : null;
+        UpdateInstall.SetResourceReference(StyleProperty, folded ? typeof(System.Windows.Controls.Button) : "PrimaryButton");
+        UpdateBar.Padding = new Thickness(folded ? 0 : 8);
+        if (folded) UpdateBar.Background = null; else UpdateBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "AccentDim");
+    }
+
+    private void UpdateInstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (Updater.Waiting?.Tag == _update!.Tag) InstallWaitingUpdate(); else OpenUpdateDialog(_update);
+    }
+
+    private void UpdateLater_Click(object sender, RoutedEventArgs e)
+    {
+        Updater.Dismiss(_update!);
+        ShowUpdate(_update!);
+    }
+
+    private async void InstallWaitingUpdate()
+    {
+        if (Updater.Waiting is not { } release) return;
+        try
+        {
+            Updater.InstallAndRestart(release, Updater.FileFor(release));
+            System.Windows.Application.Current.Shutdown(); // the installer replaces our files; nothing of ours may stay
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log($"Sysoptimizer {release.Version} not installed: {ex.Message}");
+            await CheckForUpdate(manual: false); // downloads it again
+            ShowUpdate(release, ex.Message);
+            ShowFromTray(); // asked for from the tray menu, the window may be hidden
+        }
     }
 
     // The same check the timer runs, on demand. A new version opens the update dialog; otherwise the
@@ -533,7 +586,7 @@ public partial class MainWindow : Window
         if (rows.Count == 0) { Log("Tick the services first."); return; }
         if (_source != null) { Log("Deleting a service works on this PC only."); return; }
         if (!Ask($"Delete {string.Join(", ", rows.Select(r => r.Name))} from Windows?\n\nThis can't be undone: the program that installed it has to install it again. "
-                + "Deleting one Windows needs can stop parts of it from working.", "Delete")) return;
+                + "Deleting one Windows needs can stop parts of it from working.", "Delete", destroys: true)) return;
         foreach (var row in rows)
         {
             var refused = await Task.Run(() => ServiceManager.Delete(row.Key));
@@ -661,7 +714,7 @@ public partial class MainWindow : Window
     }
 
     private async void TaskDelete_Click(object sender, RoutedEventArgs e) => await OnTask(sender,
-        t => Ask($"Delete the task {t.Name}?\n\n{t.Path}\n\nTurning it off does the same and can be undone; this can't.", "Delete"),
+        t => Ask($"Delete the task {t.Name}?\n\n{t.Path}\n\nTurning it off does the same and can be undone; this can't.", "Delete", destroys: true),
         StartupService.DeleteTask, "deleted");
 
     // --- HOSTS ---
@@ -770,7 +823,7 @@ public partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: StartupRow row }) return;
         if (_source != null) { Log("Deleting a startup entry works on this PC only; turn it off instead."); return; }
-        if (!Ask($"Take {row.Name} out of Windows' startup for good?\n\nTurning it off does the same and can be undone; this can't. The program itself stays installed.", "Remove")) return;
+        if (!Ask($"Take {row.Name} out of Windows' startup for good?\n\nTurning it off does the same and can be undone; this can't. The program itself stays installed.", "Remove", destroys: true)) return;
         try
         {
             StartupService.Delete(row.Item);
@@ -1168,7 +1221,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true; // Shift+Delete skips the question
             bool sure = System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Shift
-                || Ask($"End {row.Name}? Anything unsaved in it is lost.", "End");
+                || Ask($"End {row.Name}? Anything unsaved in it is lost.", "End", destroys: true);
             if (sure) _ = EndProcess(row);
         }
     }

@@ -162,9 +162,18 @@ public sealed class WhatsNewWindow : Window
         _banner.Child = Banner(r) is { } picture ? new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = picture } : null;
         _notes.Children.Clear();
         _notes.Children.Add(Dim(new TextBlock { Text = r.Date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 0, 8) }));
-        foreach (var line in r.Lines)
+        Render(_notes, r.Lines);
+        _notesScroll.ScrollToTop();
+    }
+
+    /// <summary>Notes as they're written, in whatsnew.txt or a GitHub release: points, headings, paragraphs, **bold**.</summary>
+    internal static void Render(Panel notes, IEnumerable<string> lines)
+    {
+        foreach (var line in lines)
         {
             var text = line.Trim();
+            if (text == "") continue;
+            if (text.StartsWith('#')) text = $"**{text.TrimStart('#').Trim()}**";
             if (text.StartsWith("- "))
             {
                 var point = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
@@ -173,18 +182,17 @@ public sealed class WhatsNewWindow : Window
                 DockPanel.SetDock(dot, Dock.Left);
                 point.Children.Add(dot);
                 point.Children.Add(Rich(text[2..]));
-                _notes.Children.Add(point);
+                notes.Children.Add(point);
             }
             else if (text.StartsWith("**") && text.EndsWith("**") && text.Length > 4 && !text[2..^2].Contains("**"))
-                _notes.Children.Add(new TextBlock { Text = text[2..^2], FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 4) });
+                notes.Children.Add(new TextBlock { Text = text[2..^2], TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 4) });
             else
             {
                 var p = Rich(text);
                 p.Margin = new Thickness(0, 4, 0, 6);
-                _notes.Children.Add(p);
+                notes.Children.Add(p);
             }
         }
-        _notesScroll.ScrollToTop();
     }
 
     private static TextBlock Dim(TextBlock t)

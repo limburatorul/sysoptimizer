@@ -609,6 +609,87 @@ try
     Check(CheckFails(Serve(200, "<html>")), "update check: an unreadable answer is a failure");
     Updater.Feed = Serve(200, "{\"tag_name\":\"v0.0.1\",\"body\":\"\",\"assets\":[{\"name\":\"Sysoptimizer-0.0.1-setup.exe\",\"browser_download_url\":\"x\",\"size\":1},{\"name\":\"Sysoptimizer.exe\",\"browser_download_url\":\"x\",\"size\":1}]}");
     Check(Updater.Check(manual: true).GetAwaiter().GetResult() == null, "update check: nothing newer is not a failure");
+    Check(Updater.Summary("## 9.9\n\n- **Faster** `scan`\nmore") == "Faster scan", "update notice: a line of the notes, without marks or headings");
+
+    // The update that downloads itself: against a upServer on this PC, in a throwaway folder.
+    {
+        string keep = Updater.Folder;
+        Updater.Folder = Path.Combine(Path.GetTempPath(), "upd-selftest-" + Guid.NewGuid().ToString("N"));
+        var upBody = new byte[200_000];
+        new Random(5).NextBytes(upBody);
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(upBody)).ToLowerInvariant();
+        int hits = 0;
+        var upProbe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        upProbe.Start(); int upPort = ((System.Net.IPEndPoint)upProbe.LocalEndpoint).Port; upProbe.Stop();
+        var upServer = new System.Net.HttpListener();
+        upServer.Prefixes.Add($"http://localhost:{upPort}/");
+        upServer.Start();
+        _ = Task.Run(async () =>
+        {
+            while (upServer.IsListening)
+            {
+                var c = await upServer.GetContextAsync();
+                Interlocked.Increment(ref hits);
+                c.Response.StatusCode = c.Request.Url!.AbsolutePath == "/busy" ? 503 : 200;
+                c.Response.ContentLength64 = upBody.Length;
+                await c.Response.OutputStream.WriteAsync(upBody);
+                c.Response.Close();
+            }
+        });
+        Updater.Release At(int v, string digest, string path = "file") => new(new Version(9, 9, v), $"v9.9.{v}", "", $"http://localhost:{upPort}/{path}", upBody.Length, digest);
+        bool Fetched(Updater.Release r) => Updater.Fetch(r).GetAwaiter().GetResult();
+        bool Fails(Action a) { try { a(); return false; } catch (Exception e) when (e is IOException or HttpRequestException or UnauthorizedAccessException) { return true; } }
+        try
+        {
+            var r1 = At(1, sha);
+            var both = new[] { Updater.Fetch(r1), Updater.Fetch(r1) };
+            Task.WaitAll(both);
+            Check(hits == 1 && both.Count(t => t.Result) == 1, "update: two checks at once download once and announce once");
+            Check(File.ReadAllBytes(Updater.FileFor(r1)).SequenceEqual(upBody) && !File.Exists(Updater.FileFor(r1) + ".part") && Updater.Waiting == r1, "update: found, downloaded without a question, offered");
+            Check(!Fetched(r1) && hits == 1, "update: the next check neither downloads nor announces again");
+            Updater.Waiting = null; // as after a restart
+            Check(Fetched(r1) && hits == 1, "update: after a restart the file on the disk is used");
+            Updater.Dismiss(r1);
+            Check(Updater.Waiting == r1 && File.Exists(Updater.FileFor(r1)), "update: after Later it stays offered");
+            Check(Updater.Dismissed(r1) && !Updater.Dismissed(At(2, sha)), "update: Later folds this version only, a newer one comes back whole");
+
+            var bad = At(2, new string('0', 64));
+            Check(Fails(() => Fetched(bad)) && !File.Exists(Updater.FileFor(bad)) && !File.Exists(Updater.FileFor(bad) + ".part") && Updater.Waiting != bad, "update: a wrong checksum is deleted, never offered");
+            Check(File.Exists(Updater.FileFor(r1)), "update: a failed newer download keeps the one already offered");
+
+            var r3 = At(3, sha, "busy");
+            Check(Fails(() => Fetched(r3)) && !File.Exists(Updater.FileFor(r3)), "update: a failed download leaves nothing");
+            r3 = At(3, sha);
+            Check(Fetched(r3), "update: and is tried again at the next check");
+            Check(!File.Exists(Updater.FileFor(r1)), "update: the other version's file is removed");
+
+            using (var held = Updater.Hold(Updater.FileFor(r3), r3))
+                Check(Fails(() => File.WriteAllText(Updater.FileFor(r3), "x")) && Fails(() => File.Delete(Updater.FileFor(r3)))
+                      && Fails(() => File.Move(Updater.FileFor(r3), Updater.FileFor(r3) + "x")) && Fails(() => Directory.Move(Updater.Folder, Updater.Folder + "x")),
+                      "update: while checked and held, nobody can write, delete, rename it or its folder");
+            System.Diagnostics.Process child;
+            using (var held = Updater.Hold(Updater.FileFor(r3), r3)) // as cmd.exe gets it from InstallAndRestart
+                child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 6 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+            Check(Fails(() => File.WriteAllText(Updater.FileFor(r3), "x")), "update: the script's process keeps the file held after we let go");
+            child.Kill(); child.WaitForExit();
+
+            var changed = (byte[])upBody.Clone();
+            changed[1000] ^= 1;
+            File.WriteAllBytes(Updater.FileFor(r3), changed);
+            Check(Fails(() => Updater.Hold(Updater.FileFor(r3), r3).Dispose()) && !File.Exists(Updater.FileFor(r3)) && Updater.Waiting == null,
+                  "update: a file changed after the download is deleted, not run");
+            int before = hits;
+            Check(Fetched(r3) && hits == before + 1, "update: and downloaded again");
+            Check(!Updater.Folder.Contains(@"AppData\Roaming"), "update: the folder is not under Roaming, which Backup Labs saves");
+        }
+        finally
+        {
+            upServer.Stop();
+            Updater.Waiting = null;
+            try { Directory.Delete(Updater.Folder, true); } catch (IOException) { }
+            Updater.Folder = keep;
+        }
+    }
 }
 catch (Exception ex)
 {
@@ -669,6 +750,8 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
     Check(FanMath.Mix("max", new[] { 30.0, 70 }) == 70 && FanMath.Mix("min", new[] { 30.0, 70 }) == 30 && FanMath.Mix("average", new[] { 30.0, 70 }) == 50 && FanMath.Mix("max", Array.Empty<double>()) == 100, "fans: mixes");
     Check(FanMath.Avoid(38, 35, 45) == 35 && FanMath.Avoid(42, 35, 45) == 45 && FanMath.Avoid(50, 35, 45) == 50 && FanMath.Avoid(38, 0, 0) == 38, "fans: a band to skip goes to its nearer edge");
     Check(FanMath.Step(30, 80, 10, 1) == 40 && FanMath.Step(80, 30, 10, 0.5) == 75 && FanMath.Step(null, 80, 10, 1) == 80 && FanMath.Step(30, 80, 0, 1) == 80 && FanMath.Step(78, 80, 10, 1) == 80, "fans: step limits the change a second");
+    Check(FanMath.TakenBack(58, 17) && !FanMath.TakenBack(58, 57.6f) && !FanMath.TakenBack(58, null), "fans: a board that takes a fan back is noticed");
+    Check(FanMath.Fresh(58, 58) != 58 && Math.Abs(FanMath.Fresh(58, 58) - 58) < 0.1 && FanMath.Fresh(0, 0) > 0 && FanMath.Fresh(100, 100) < 100 && FanMath.Fresh(58, 40) == 58, "fans: the same speed can be written again");
     Check(FanMath.SpinsFrom(new[] { new[] { 0.0, 0 }, new[] { 10.0, 0 }, new[] { 20.0, 410 }, new[] { 30.0, 600 } }) == 20 && FanMath.SpinsFrom(new[] { new[] { 0.0, 0 } }) == null, "fans: calibration finds where it starts");
     Check(FanMath.Shape(10, 25, 0) == 25 && FanMath.Shape(10, 25, 15) == 0 && FanMath.Shape(40, 25, 15) == 40 && FanMath.Shape(130, 0, 0) == 100, "fans: minimum and stop");
     Check(FanMath.Trigger(false, 64, 50, 65) == false && FanMath.Trigger(false, 65, 50, 65) && FanMath.Trigger(true, 55, 50, 65) && !FanMath.Trigger(true, 50, 50, 65), "fans: a trigger switches at load, back only at idle");
