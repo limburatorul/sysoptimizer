@@ -46,6 +46,7 @@
     <Compile Include="..\Sysoptimizer\Services\StartupService.cs" Link="StartupService.cs" />
     <Compile Include="..\Sysoptimizer\Services\FanService.cs" Link="FanService.cs" />
     <Compile Include="..\Sysoptimizer\Services\StressTest.cs" Link="StressTest.cs" />
+    <Compile Include="..\Sysoptimizer\Services\SensorService.cs" Link="SensorService.cs" />
     <EmbeddedResource Include="..\Sysoptimizer\whatsnew.txt" LogicalName="Sysoptimizer.whatsnew.txt" />
     <EmbeddedResource Include="..\Sysoptimizer\WhatsNew\*.jpg" LogicalName="Sysoptimizer.WhatsNew.%(Filename).jpg" />
   </ItemGroup>

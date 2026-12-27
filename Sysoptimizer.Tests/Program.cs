@@ -737,6 +737,14 @@ using (var notes = new StreamReader(typeof(Updater).Assembly.GetManifestResource
     Check(parsed && heads.All(h => pictures.Contains($"Sysoptimizer.WhatsNew.{h[0].Trim()}.jpg") || pictures.Contains($"Sysoptimizer.WhatsNew.m{h[1].Trim()[5..7]}.jpg")), "what's new: every release has a picture");
 }
 
+// Thermal throttling: an i7-7700 slows at 100 °C, a laptop's board may ask for 5 less; a CPU that doesn't say has no limit.
+{
+    Check(SensorService.IntelLimit(0x00641400) == 100 && SensorService.IntelLimit(0x05641400) == 95 && double.IsNaN(SensorService.IntelLimit(0)), "throttling: the limit an Intel CPU reports");
+    bool At(double temp, double limit, bool flag) => new Sysoptimizer.Models.ResourceSnapshot { CpuTempC = temp, CpuLimitC = limit, CpuHeatFlag = flag }.CpuAtLimit;
+    Check(At(99.4, 100, false) && At(97, 100, true) && !At(98, 100, false), "throttling: at the limit, or when the CPU says so");
+    Check(!At(99, double.NaN, false) && !At(double.NaN, 100, false), "throttling: nothing claimed without a limit or a temperature");
+}
+
 // Stress test: each chunk gives the same answer every time, or a stable CPU would be reported as failing.
 {
     var buffer = new long[32 * 1024];

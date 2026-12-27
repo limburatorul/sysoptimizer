@@ -54,6 +54,10 @@
 - Picking a color for the tray number, and the sliders, now look like the rest of the app.
 **After an update, in 2.2.7**
 - Sysoptimizer comes back the way it was: with its window if it was open, or only next to the clock. What's new then waits until you open the window.
+**Stress test, in 2.2.8**
+- It tells you when heat slows the processor down (thermal throttling): for how long, and from what speed to what speed. Slowing for another reason, such as power, is named apart.
+- When you start it, it says at what temperature your processor slows itself. Works with Intel processors and desktop Ryzen 3000 and 5000.
+- Watching another PC no longer shows this PC's number of cores beside its processor.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own

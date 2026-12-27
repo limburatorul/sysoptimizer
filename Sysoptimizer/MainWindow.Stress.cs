@@ -10,7 +10,8 @@ public partial class MainWindow
 {
     private StressTest? _stress;
     private DateTime _stressStart;
-    private int _stressThrottled;
+    private int _stressThrottled, _stressHeld; // seconds slowed by heat; seconds under its base speed for another (or an unknown) reason
+    private double _stressTopGHz, _stressHotGHz; // the best speed while cool; the sum of the speeds while slowed by heat
     private double _stressCpuMax = double.NaN, _stressGpuMax = double.NaN;
     private readonly Queue<(DateTime Time, double Value)> _stressCpuTemp = new(), _stressGpuTemp = new(), _stressCpuLoad = new(), _stressGpuLoad = new();
     private readonly Dictionary<string, TextBlock> _stressValues = new();
@@ -56,10 +57,13 @@ public partial class MainWindow
         if (!int.TryParse(StressLimitBox.Text.Trim(), out int limit) || limit < 50 || limit > 110) { StressStatus.Text = "The temperature limit is a whole number from 50 to 110 °C."; return; }
         if (double.IsNaN(_localSnap?.CpuTempC ?? double.NaN))
             StressStatus.Text = "Running without the CPU's temperature (it needs the PawnIO driver): the limit can't stop it — watch it yourself.";
-        else StressStatus.Text = "Running.";
+        else StressStatus.Text = _localSnap!.CpuLimitC is not double.NaN and var slows
+            ? $"Running. This processor slows itself at {slows:0}°C" + (limit < slows ? $"; the test stops at {limit}°C, before that." : ".")
+            : "Running. This processor doesn't report the temperature it slows itself at, so heat can't be told from other reasons.";
         _stress = new StressTest(cpu, fpu, cache, gpu);
         _stress.Start();
-        (_stressStart, _stressThrottled, _stressCpuMax, _stressGpuMax) = (DateTime.UtcNow, 0, double.NaN, double.NaN);
+        (_stressStart, _stressThrottled, _stressHeld, _stressCpuMax, _stressGpuMax) = (DateTime.UtcNow, 0, 0, double.NaN, double.NaN);
+        (_stressTopGHz, _stressHotGHz) = (0, 0);
         StressButton.Content = "Stop";
         foreach (var box in new[] { StressCpuBox, StressFpuBox, StressCacheBox, StressGpuBox }) box.IsEnabled = false;
         StressLimitBox.IsEnabled = false;
@@ -79,7 +83,17 @@ public partial class MainWindow
         {
             _stressCpuMax = MaxOf(_stressCpuMax, snap.CpuTempC);
             _stressGpuMax = MaxOf(_stressGpuMax, snap.GpuTempC);
-            if (throttled) _stressThrottled++;
+            if (snap.CpuAtLimit)
+            {
+                _stressThrottled++;
+                _stressHotGHz += snap.CpuFrequencyGHz;
+                if (_stress.GpuError == null) StressStatus.Text = $"Thermal throttling for {HeatSeconds()}: the CPU is slowing itself to stay at its limit{HeatLimit(snap)}.";
+            }
+            else
+            {
+                if (throttled) _stressHeld++;
+                _stressTopGHz = Math.Max(_stressTopGHz, snap.CpuFrequencyGHz);
+            }
             StressElapsed.Text = (DateTime.UtcNow - _stressStart).ToString(@"h\:mm\:ss");
             if (_stress.GpuError is { } gpuError && !StressStatus.Text.StartsWith("The graphics card")) StressStatus.Text = $"The graphics card's part couldn't run — {gpuError}. The rest carries on.";
             int limit = int.Parse(StressLimitBox.Text.Trim());
@@ -92,11 +106,20 @@ public partial class MainWindow
         _stressValues["CPU load"].Text = $"{snap.CpuPercent:0}%";
         _stressValues["CPU temperature"].Text = double.IsNaN(snap.CpuTempC) ? "—" : $"{snap.CpuTempC:0} °C{Max(_stressCpuMax)}";
         _stressValues["CPU power"].Text = double.IsNaN(snap.CpuWatts) ? "—" : $"{snap.CpuWatts:0} W";
-        _stressValues["CPU speed"].Text = $"{snap.CpuFrequencyGHz:0.00} GHz" + (throttled ? " · held back" : "");
+        _stressValues["CPU speed"].Text = $"{snap.CpuFrequencyGHz:0.00} GHz" + (_stress != null && snap.CpuAtLimit ? " · too hot" : throttled ? " · held back" : "");
         _stressValues["GPU load"].Text = snap.GpuAvailable ? $"{gpuLoad:0}%" : "—";
         _stressValues["GPU temperature"].Text = double.IsNaN(snap.GpuTempC) ? "—" : $"{snap.GpuTempC:0} °C{Max(_stressGpuMax)}";
         _stressValues["GPU power"].Text = double.IsNaN(snap.GpuWatts) ? "—" : $"{snap.GpuWatts:0} W";
         _stressValues["Fans"].Text = snap.Fans.Count > 0 ? $"{snap.Fans.Max(f => f.Rpm):0} RPM" : "—";
+    }
+
+    private static string HeatLimit(ResourceSnapshot snap) => double.IsNaN(snap.CpuLimitC) ? "" : $" ({snap.CpuLimitC:0}°C)";
+
+    /// <summary>"42 s, from 4.10 to 3.20 GHz": how long heat slowed the CPU, and how much when it was seen cool first.</summary>
+    private string HeatSeconds()
+    {
+        double hot = _stressHotGHz / _stressThrottled;
+        return $"{_stressThrottled} s" + (_stressTopGHz - hot >= 0.05 ? $", from {_stressTopGHz:0.00} to {hot:0.00} GHz" : "");
     }
 
     /// <summary>The 3D load, or the compute engines' when they're busier: the GPU test runs on those.</summary>
@@ -120,7 +143,8 @@ public partial class MainWindow
             $"{span:h\\:mm\\:ss}",
             double.IsNaN(_stressCpuMax) ? null : $"CPU up to {_stressCpuMax:0}°C",
             double.IsNaN(_stressGpuMax) ? null : $"GPU up to {_stressGpuMax:0}°C",
-            _stressThrottled == 0 ? "the CPU never slowed itself" : $"the CPU slowed itself for {_stressThrottled} s",
+            _stressThrottled > 0 ? $"thermal throttling for {HeatSeconds()}" : !double.IsNaN(_localSnap?.CpuLimitC ?? double.NaN) ? "no thermal throttling" : _stressHeld == 0 ? "the CPU never went under its base speed" : null,
+            _stressHeld > 0 ? $"the CPU was held under its base speed for {_stressHeld} s" + (double.IsNaN(_localSnap?.CpuLimitC ?? double.NaN) ? "" : " by power or the board, not heat") : null,
         }.Where(x => x != null));
         string text = why == null ? $"Stress test stopped after {summary}." : $"Stress test stopped: {why}. {summary}.";
         StressStatus.Text = text + (gpu != null ? $" Graphics card: {gpu}." : "");

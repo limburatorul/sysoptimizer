@@ -95,6 +95,12 @@ public class ResourceSnapshot
     public int HandleCount { get; set; }
     public double UptimeSeconds { get; set; }
     public double CpuTempC { get; set; } = double.NaN;
+    /// <summary>The temperature at which the CPU slows itself down, as it reports it (NaN: it doesn't say).</summary>
+    public double CpuLimitC { get; set; } = double.NaN;
+    /// <summary>The CPU itself says heat is slowing it now (Intel only).</summary>
+    public bool CpuHeatFlag { get; set; }
+    /// <summary>Slowed by heat: it says so, or it sits at its limit, where the flag goes on and off many times a second.</summary>
+    public bool CpuAtLimit => CpuHeatFlag || CpuTempC >= CpuLimitC - 1;
     public double GpuTempC { get; set; } = double.NaN;
     public double CpuWatts { get; set; } = double.NaN;
     public double GpuWatts { get; set; } = double.NaN;

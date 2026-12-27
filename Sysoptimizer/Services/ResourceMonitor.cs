@@ -200,6 +200,7 @@ public sealed class ResourceMonitor : IDisposable
             {
                 var r = sensors.Read();
                 (snap.CpuTempC, snap.GpuTempC, snap.CpuWatts, snap.GpuWatts, snap.GpuName) = (r.CpuC, r.GpuC, r.CpuWatts, r.GpuWatts, r.GpuName);
+                (snap.CpuLimitC, snap.CpuHeatFlag) = (r.CpuLimitC, r.CpuHeatFlag);
                 snap.Fans = r.Fans.Select(f => new FanReading { Name = f.Name, Rpm = f.Rpm }).ToList();
                 if (snap.Battery != null) snap.Battery.Watts = r.BatteryWatts;
             }

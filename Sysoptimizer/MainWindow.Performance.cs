@@ -273,7 +273,7 @@ public partial class MainWindow
         if (snap.CpuName is { } cpu)
             parts.Add(("Processor", cpu, string.Join(" · ", new[]
             {
-                _specs is { Cores: > 0 } c ? (c.PerformanceCores > 0 ? $"{c.Cores} cores ({c.PerformanceCores}P + {c.Cores - c.PerformanceCores}E)" : $"{c.Cores} cores") : null,
+                _source == null && _specs is { Cores: > 0 } c ? (c.PerformanceCores > 0 ? $"{c.Cores} cores ({c.PerformanceCores}P + {c.Cores - c.PerformanceCores}E)" : $"{c.Cores} cores") : null,
                 $"{snap.CpuThreads.Count} threads",
                 snap.CpuBaseGHz > 0 ? $"Base {snap.CpuBaseGHz:0.00} GHz" : null,
             }.Where(x => x != null))));
