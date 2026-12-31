@@ -152,7 +152,7 @@ public partial class MainWindow
     {
         ShowTrayTemp();
         bool shown = FanControlsList.IsVisible;
-        if (shown) FanControlWarning.Visibility = Process.GetProcessesByName("FanControl").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (shown) FanControlWarning.Visibility = FanControlNames.Any(n => Process.GetProcessesByName(n).Length > 0) ? Visibility.Visible : Visibility.Collapsed;
         if (!shown || _fanService?.Latest is not { } reading) return;
 
         if (reading.Error != null && reading.Controls.Count == 0)
@@ -750,9 +750,14 @@ public partial class MainWindow
         Log($"Fan settings imported from {dialog.FileName}.");
     }
 
+    /// <summary>FanControl's window and its service: the service drives the fans from Windows' start, with no window open.</summary>
+    private static readonly string[] FanControlNames = { "FanControl", "FanControl.Service" };
+
     private void FanCloseOther_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var p in Process.GetProcessesByName("FanControl"))
+        // The service first, and off for good: ended only, Windows starts it again.
+        ServiceManager.StopAndDisable("FanControl.Service");
+        foreach (var p in FanControlNames.SelectMany(Process.GetProcessesByName))
             using (p)
                 try { p.Kill(); }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log($"Couldn't close FanControl — {ex.Message}"); }

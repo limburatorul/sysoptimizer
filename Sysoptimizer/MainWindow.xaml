@@ -1236,7 +1236,7 @@
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Close FanControl" VerticalAlignment="Center" Click="FanCloseOther_Click" />
                                     <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
-                                               Text="FanControl is running and drives the same fans: whichever wrote last wins, and they'll fight. Close it while Sysoptimizer is in charge, and turn off its starting with Windows (in FanControl's settings)." />
+                                               Text="FanControl is running, as a window or as its background service, and drives the same fans: each time it writes its own speed, the fans drop or jump for a second. Closing it here also stops its service and keeps it from starting with Windows." />
                                 </DockPanel>
                             </Border>
 

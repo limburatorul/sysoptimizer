@@ -58,6 +58,8 @@
 - It tells you when heat slows the processor down (thermal throttling): for how long, and from what speed to what speed. Slowing for another reason, such as power, is named apart.
 - When you start it, it says at what temperature your processor slows itself. Works with Intel processors and desktop Ryzen 3000 and 5000.
 - Watching another PC no longer shows this PC's number of cores beside its processor.
+**FanControl's service, in 2.2.9**
+- FanControl can keep driving the fans from a background service, with no window open. Fan Controls now warns about it too, and **Close FanControl** stops the service and keeps it from starting with Windows.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own
