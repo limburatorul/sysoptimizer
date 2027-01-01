@@ -715,6 +715,7 @@ public partial class MainWindow
         }
         // Rows: the scale cut into 3–5 round steps, a faint line at each, the value on the left.
         int rows = RowsFor(_scale);
+        var axis = new List<(TextBlock Label, double Top)>(); // added after the curves, which would cover them
         for (int r = 0; r <= rows; r++)
         {
             double v = 100.0 * r / rows;
@@ -725,7 +726,7 @@ public partial class MainWindow
                 c.Children.Add(grid);
             }
             var label = Label(r == 0 ? (InPercent ? "0%" : "0") : FormatValue(_scale * r / rows), 9);
-            Place(c, label, 6, Y(v) - (r == rows ? -1 : 13));
+            axis.Add((label, Y(v) - (r == rows ? -1 : 13)));
         }
 
         // Never more columns than recorded samples: zoomed to a minute, 3px columns would be 0.2 s wide and
@@ -784,6 +785,7 @@ public partial class MainWindow
         }
         c.Children.Add(linePath);
         if (app != null) DrawAppOverlay(c, app, cols, Y, bottom, gapLimit);
+        foreach (var (label, y) in axis) Place(c, label, 6, y);
         (_chartPeaks, _chartWidth, _chartY, _chartCols) = (peaks, w, Y, cols);
         // The newest reading on screen gets a glowing dot, like the live graphs: where the line ends, it's "now".
         int lastCol = Array.FindLastIndex(peaks, v => !float.IsNaN(v));

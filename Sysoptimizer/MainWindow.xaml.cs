@@ -470,6 +470,7 @@ public partial class MainWindow : Window
         }
         CleanupList.Items.Refresh();
         Log($"Total freed: {CleanupService.FormatSize(totalFreed)}.");
+        _ = RefreshHealth(); // its "temporary files" line is what was just cleaned
     }
 
     // --- Memorie ---
@@ -1103,8 +1104,13 @@ public partial class MainWindow : Window
         Log($"Found {groups.Count} duplicate group{(groups.Count == 1 ? "" : "s")}.");
     }
 
+    // File.Delete skips the Recycle Bin, so both "Delete selected" buttons ask first.
+    private bool ConfirmDelete(int count) =>
+        count > 0 && Ask($"Delete {count} file{(count == 1 ? "" : "s")} permanently? Nothing goes to the Recycle Bin.", "Delete", destroys: true);
+
     private void DeleteDuplicates_Click(object sender, RoutedEventArgs e)
     {
+        if (!ConfirmDelete(_duplicateGroups.Sum(g => g.Files.Count(f => f.IsChecked)))) return;
         long freed = 0;
         int deleted = 0;
         foreach (var group in _duplicateGroups.ToList())
@@ -1142,6 +1148,7 @@ public partial class MainWindow : Window
 
     private void DeleteLargeFiles_Click(object sender, RoutedEventArgs e)
     {
+        if (!ConfirmDelete(_largeFileItems.Count(i => i.IsChecked))) return;
         long freed = 0;
         int deleted = 0;
         foreach (var item in _largeFileItems.Where(i => i.IsChecked).ToList())
