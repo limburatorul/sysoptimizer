@@ -60,6 +60,11 @@
 - Watching another PC no longer shows this PC's number of cores beside its processor.
 **FanControl's service, in 2.2.9**
 - FanControl can keep driving the fans from a background service, with no window open. Fan Controls now warns about it too, and **Close FanControl** stops the service and keeps it from starting with Windows.
+**Deleting files, in 2.2.10**
+- The duplicate and large file scans no longer go through folder links (junctions and symbolic links). A file reached both directly and through a link was listed as its own duplicate, and **Delete selected** could remove the only copy.
+- **Delete selected** now asks first and says how many files it will delete. They don't go to the Recycle Bin.
+- After a cleaning, the health card counts the temporary files again.
+- In the history chart, the numbers on the left are drawn above the curves, so they stay readable.
 
 ## 2.1 | 2026-12-18 | A stress test, and rules per app
 **Stress test**, a page of its own
