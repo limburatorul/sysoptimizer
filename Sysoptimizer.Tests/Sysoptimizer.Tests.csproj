@@ -38,6 +38,7 @@
     <Compile Include="..\Sysoptimizer\Services\Ecosystem.cs" Link="Ecosystem.cs" />
     <Compile Include="..\Sysoptimizer\Services\Updater.cs" Link="Updater.cs" />
     <Compile Include="..\Sysoptimizer\Services\CleanupService.cs" Link="CleanupService.cs" />
+    <Compile Include="..\Sysoptimizer\Services\FileScanService.cs" Link="FileScanService.cs" />
     <Compile Include="..\Sysoptimizer\Services\PeripheralReports.cs" Link="PeripheralReports.cs" />
     <Compile Include="..\Sysoptimizer\Models\ResourceSnapshot.cs" Link="ResourceSnapshot.cs" />
     <Compile Include="..\Sysoptimizer\Services\ProcessMonitor.cs" Link="ProcessMonitor.cs" />

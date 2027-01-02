@@ -21,10 +21,13 @@ public static class FileScanService
             catch { continue; }
             foreach (var f in files) yield return f;
 
-            string[] subdirs;
-            try { subdirs = Directory.GetDirectories(dir); }
+            DirectoryInfo[] subdirs;
+            try { subdirs = new DirectoryInfo(dir).GetDirectories(); }
             catch { continue; }
-            foreach (var d in subdirs) stack.Push(d);
+            // Junctions and symlinks aren't followed: the same file by two paths would pass for its own duplicate,
+            // and deleting the "copy" deletes the file. OneDrive folders carry a reparse tag too, but have no LinkTarget.
+            foreach (var d in subdirs)
+                if (!d.Attributes.HasFlag(FileAttributes.ReparsePoint) || d.LinkTarget == null) stack.Push(d.FullName);
         }
     }
 

@@ -77,6 +77,18 @@ HistoryStore.Folder = folder;
 AppLog.File = Path.Combine(folder, "test.log");
 HistoryStore.RetentionDays = 30;
 
+// A junction beside the folder it points to: its file is there once, not twice, or Delete selected would remove the only copy.
+{
+    string scan = Path.Combine(folder, "scan"), real = Path.Combine(scan, "real");
+    Directory.CreateDirectory(real);
+    File.WriteAllText(Path.Combine(real, "only.bin"), "the only copy");
+    using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{Path.Combine(scan, "link")}\" \"{real}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+    mklink.WaitForExit();
+    Check(Directory.Exists(Path.Combine(scan, "link")) && FileScanService.EnumerateFilesSafe(scan).Count() == 1 && FileScanService.FindDuplicates(scan).Count == 0, "files: a file reached through a junction isn't its own duplicate");
+    File.Copy(Path.Combine(real, "only.bin"), Path.Combine(scan, "copy.bin"));
+    Check(FileScanService.FindDuplicates(scan) is [{ Paths.Count: 2 }], "files: a real copy is still found");
+}
+
 try
 {
     // 1. Today: write a sample, its apps and an event, read them back at full resolution.
